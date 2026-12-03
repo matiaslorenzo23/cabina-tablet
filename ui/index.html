@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<title>Cabina</title>
+<link rel="preload" href="/ui/fonts/barlow-condensed-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/ui/app.css">
+</head>
+<body>
+<main>
+  <section id="tab-inicio" class="tab on">
+    <div class="clock">
+      <div>
+        <div id="hora" class="hora num">--:--</div>
+        <div id="fecha" class="fecha"></div>
+      </div>
+      <div class="wx" id="wx" hidden>
+        <div class="wx-top"><span class="wx-ico" id="wx-ico" aria-hidden="true"></span><div class="wx-t num" id="wx-t"></div></div>
+        <div class="wx-d" id="wx-d"></div>
+        <div class="wx-r num" id="wx-r"></div>
+      </div>
+    </div>
+    <div class="music" data-music></div>
+    <div class="board cc-mini">
+      <header class="bh"><h2>Claude Code</h2><span class="bh-sub" data-cc-count></span></header>
+      <ol class="sess" data-sess="6"></ol>
+      <div class="limits" data-limits></div>
+    </div>
+    <div class="pcrow" data-pc></div>
+  </section>
+
+  <section id="tab-claude" class="tab">
+    <div class="board">
+      <header class="bh"><h2>Sesiones</h2><button class="q" data-help aria-label="Qué significa cada estado">?</button></header>
+      <ol class="sess sess-lg" data-sess="8"></ol>
+    </div>
+    <div class="board">
+      <header class="bh"><h2 id="conv-title">Conversación</h2></header>
+      <div id="conv" class="conv"><div class="conv-empty">Tocá una sesión</div></div>
+      <form id="say" class="say" autocomplete="off">
+        <div class="say-pill">
+          <input id="say-q" placeholder="Tocá el micrófono y hablale a Claude" aria-label="Mensaje para Claude" enterkeyhint="send">
+        </div>
+        <button type="button" id="mic" class="mic" aria-label="Dictar por voz">
+          <span class="mic-ring"></span><span class="mic-ring r2"></span>
+          <svg class="i-mic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11z"/></svg>
+          <svg class="i-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg>
+        </button>
+      </form>
+      <div class="say-hint"><span id="say-hint">Tocá una sesión para escribirle</span><button type="button" id="say-done" hidden>Dejarla terminar</button></div>
+      <div class="limits" data-limits></div>
+    </div>
+  </section>
+
+  <section id="tab-finanzas" class="tab">
+    <div class="board">
+      <header class="bh"><h2>Estado de resultados</h2>
+        <div class="seg" role="tablist"><button data-fp="month" class="on" role="tab">Este mes</button><button data-fp="year" role="tab">Este año</button></div>
+      </header>
+      <div class="fin-head"><span>Proyecto</span><span>Ingresos</span><span>Gastos</span><span>Resultado</span></div>
+      <ol id="fin-rows" class="fin-rows"></ol>
+      <div class="fin-total"><span>Total</span><span class="num" id="fin-ti"></span><span class="num" id="fin-tg"></span><b class="num" id="fin-tr"></b></div>
+    </div>
+    <div class="board">
+      <header class="bh"><h2>Flujo de fondos</h2><span class="bh-sub" id="fin-upd"></span></header>
+      <div class="fin-kpis">
+        <div class="pl"><span class="pl-l">Saldo hoy</span><span class="pl-v num" id="fin-bal">—</span></div>
+        <div class="pl"><span class="pl-l">Resultado del mes</span><span class="pl-v num" id="fin-m">—</span></div>
+        <div class="pl"><span class="pl-l">Resultado del año</span><span class="pl-v num" id="fin-y">—</span></div>
+      </div>
+      <canvas id="fin-chart" class="fin-chart" aria-label="Ingresos, gastos y saldo por mes"></canvas>
+      <div class="fin-legend"><span class="lg-in">Ingresos</span><span class="lg-out">Gastos</span><span class="lg-bal">Saldo</span></div>
+    </div>
+  </section>
+  <section id="tab-musica" class="tab">
+    <div class="mleft">
+      <form id="msearch" class="msearch" autocomplete="off">
+        <div class="ms-field">
+          <svg class="ms-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 1 1 0 12 6 6 0 0 1 0-12zm0-2a8 8 0 1 0 4.9 14.3l5.4 5.4 1.4-1.4-5.4-5.4A8 8 0 0 0 10 2z"/></svg>
+          <input id="mq" type="search" placeholder="Buscar en YouTube" aria-label="Qué querés escuchar" enterkeyhint="search">
+          <button type="submit" class="ms-go">Poner</button>
+        </div>
+        <div class="ms-row">
+          <button type="button" id="open-sp" class="b-sp">Spotify</button>
+          <div class="ms-recent" id="ms-recent"></div>
+        </div>
+      </form>
+      <div class="music m-xl" data-music></div>
+    </div>
+    <div class="board">
+      <header class="bh"><h2>Mezclador</h2><span class="bh-sub">Volumen por app</span></header>
+      <div id="mix" class="mix"></div>
+    </div>
+  </section>
+  <section id="tab-estrategia" class="tab">
+    <div class="board r-list">
+      <header class="bh">
+        <div class="seg" role="tablist">
+          <button data-rv="rel" class="on" role="tab">Relativos</button>
+          <button data-rv="std" role="tab">Puestos</button>
+        </div>
+        <span id="r-pos" class="r-big num"></span>
+      </header>
+      <ol id="r-rows" class="rrows"></ol>
+    </div>
+    <div class="board r-map">
+      <header class="bh"><h2 id="r-title">Carrera</h2><span id="r-sub" class="bh-sub num"></span></header>
+      <canvas id="r-canvas"></canvas>
+      <div id="r-msg" class="r-msg" hidden></div>
+    </div>
+    <div class="r-bottom">
+      <div class="pl r-fuel">
+        <span class="pl-l">Combustible</span>
+        <span class="pl-v num"><span id="f-laps">—</span><small> vueltas</small></span>
+        <span id="f-sub" class="pl-s"></span>
+        <span id="f-need" class="pl-s"></span>
+      </div>
+      <div class="pl">
+        <span class="pl-l">Gomas · último paso por boxes</span>
+        <div class="tire-grid" id="tires"></div>
+      </div>
+    </div>
+    <div id="race-off" class="race-off">Abrí iRacing y subite al auto</div>
+  </section>
+
+  <section id="tab-carrera" class="tab"><iframe id="simhub" title="Tablero de SimHub"></iframe><div class="race-off">Abrí iRacing y subite al auto</div></section>
+
+  <section id="tab-inversiones" class="tab">
+    <div class="board c-left">
+      <header class="bh"><h2>Portafolio</h2>
+        <div class="c-upd-row"><span id="c-upd" class="bh-sub"></span>
+          <button id="c-refresh" class="c-refresh" aria-label="Actualizar precios"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.7 6.3A8 8 0 1 0 19.7 14h-2.1a6 6 0 1 1-1.4-6.2L13 11h7V4z"/></svg><span>Actualizar</span></button>
+        </div></header>
+      <div class="c-total num" id="c-total">—</div>
+      <div class="c-day num" id="c-day"></div>
+      <canvas id="c-chart" class="c-chart" aria-label="Valor del portafolio en los últimos 120 días"></canvas>
+      <div class="c-cap"><span id="c-from"></span><span>Punteado: lo invertido</span><span>Hoy</span></div>
+      <dl class="c-facts">
+        <dt>Invertido</dt><dd id="c-inv" class="num"></dd>
+        <dt>Resultado</dt><dd id="c-pnl" class="num"></dd>
+        <dt id="c-fx-l">En otra moneda</dt><dd id="c-ars" class="num"></dd>
+      </dl>
+    </div>
+    <div class="board">
+      <div class="dca">
+        <div class="dca-h"><h2>DCA</h2><span class="bh-sub" id="dca-sub"></span></div>
+        <div class="dca-stats">
+          <div class="pl"><span class="pl-l">Aportado</span><span class="pl-v num" id="dca-inv">—</span><span class="pl-s" id="dca-inv-s"></span></div>
+          <div class="pl"><span class="pl-l">Vale hoy</span><span class="pl-v num" id="dca-val">—</span><span class="pl-s num" id="dca-val-s"></span></div>
+          <div class="pl"><span class="pl-l">Contra solo BTC</span><span class="pl-v num" id="dca-btc">—</span><span class="pl-s num" id="dca-btc-s"></span></div>
+        </div>
+        <div class="dca-alloc" id="dca-alloc" aria-label="Reparto de cada compra"></div>
+      </div>
+      <header class="bh mon-h"><h2>Activos</h2><span class="bh-sub">Total = resultado desde que compraste</span></header>
+      <div class="crows-head"><span></span><span>Parte del portafolio</span><span>Valor</span><span>Hoy</span><span>Total</span></div>
+      <ol id="c-rows" class="crows"></ol>
+    </div>
+  </section>
+
+  <section id="tab-deploys" class="tab">
+    <div class="board">
+      <header class="bh"><h2>GitHub Actions</h2><span class="bh-sub">Revisa cada minuto</span></header>
+      <ol class="sess" id="d-runs"></ol>
+    </div>
+    <div class="board">
+      <header class="bh"><h2>Servidores</h2><span class="bh-sub" id="vps-upd"></span></header>
+      <div class="vps-stats">
+        <div class="pl"><span class="pl-l">Usuarios ahora</span><span class="pl-v num" id="vps-now">—</span></div>
+        <div class="pl"><span class="pl-l">Usuarios hoy</span><span class="pl-v num" id="vps-day">—</span></div>
+        <div class="pl"><span class="pl-l">CPU del VPS</span><span class="pl-v num" id="vps-cpu">—</span></div>
+        <div class="pl"><span class="pl-l">RAM del VPS</span><span class="pl-v num" id="vps-ram">—</span></div>
+      </div>
+      <ol class="sess compact" id="d-srv"></ol>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="inicio" class="on">Inicio</button>
+  <button data-tab="claude">Claude<span id="badge" class="badge num" hidden></span></button>
+  <button data-tab="deploys">Deploys</button>
+  <button data-tab="musica">Música</button>
+  <button data-tab="inversiones">Inversiones</button>
+  <button data-tab="finanzas">Finanzas</button>
+  <button data-tab="estrategia">Estrategia</button>
+  <button data-tab="carrera">Carrera</button>
+  <button id="salir" hidden>Salir</button>
+</nav>
+
+<div id="perm" class="perm" hidden>
+  <div class="perm-card" role="alertdialog" aria-labelledby="perm-h">
+    <div class="perm-head"><h2 id="perm-h">Permiso</h2><span id="perm-proj" class="perm-proj"></span></div>
+    <div class="perm-body">
+      <div id="perm-tool" class="perm-tool"></div>
+      <div id="perm-detail" class="perm-detail"></div>
+      <div id="perm-qs"></div>
+      <div id="perm-opts" class="perm-opts"></div>
+      <form id="perm-say" class="perm-say" hidden autocomplete="off">
+        <input id="perm-msg" placeholder="Qué querés que haga en cambio" aria-label="Qué querés que haga en cambio">
+        <button type="submit" class="say-go">Mandar</button>
+      </form>
+      <div class="perm-time"><i id="perm-bar"></i></div>
+      <div class="perm-more"><span id="perm-left"></span><span id="perm-count"></span></div>
+    </div>
+  </div>
+</div>
+
+<div id="help" class="help" hidden>
+  <dl>
+    <dt><span class="plate st-go">Trabaja</span></dt><dd>Claude está haciendo algo ahora.</dd>
+    <dt><span class="plate st-wait">Espera</span></dt><dd>Terminó y espera que le escribas.</dd>
+    <dt><span class="plate st-idle">Quieto</span></dt><dd>Hace más de un minuto y medio que no avanza.</dd>
+    <dt><span class="plate st-box">Permiso</span></dt><dd>Está trabado esperando tu permiso.</dd>
+    <dt><span class="plate st-call">Te espera</span></dt><dd>Terminó mientras no estabas: respondele desde acá, con la voz o escribiendo.</dd>
+  </dl>
+  <p>Los permisos llegan acá cuando estás lejos de la PC o corriendo. Si no respondés en 2 minutos, la pregunta sigue en la PC.</p>
+</div>
+
+<div id="sp" class="sp" hidden>
+  <div class="sp-card" role="dialog" aria-labelledby="sp-h">
+    <header class="bh"><h2 id="sp-h">Spotify</h2>
+      <button class="sp-x" id="sp-x" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6 10.6 12 5 6.4z"/></svg></button>
+    </header>
+    <form id="sp-form" class="ms-field" autocomplete="off">
+      <svg class="ms-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 1 1 0 12 6 6 0 0 1 0-12zm0-2a8 8 0 1 0 4.9 14.3l5.4 5.4 1.4-1.4-5.4-5.4A8 8 0 0 0 10 2z"/></svg>
+      <input id="sp-q" type="search" placeholder="Tema, artista o playlist" aria-label="Buscar en Spotify" enterkeyhint="search">
+      <button type="submit" class="ms-go">Buscar</button>
+    </form>
+    <div class="sp-tabs seg" role="tablist">
+      <button type="button" data-sp="lists" role="tab">Mis playlists</button>
+      <button type="button" data-sp="search" role="tab">Resultados</button>
+    </div>
+    <div id="sp-msg" class="sp-msg" hidden></div>
+    <ol id="sp-list" class="sp-list"></ol>
+  </div>
+</div>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<div id="offline"><div>Esperando la PC</div><div class="off-sub">Se reconecta sola cuando la PC esté prendida.</div></div>
+<script src="/ui/app.js"></script>
+</body>
+</html>

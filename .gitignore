@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+
+# La app compilada va en Releases, no en el repo
+ui/cabina.apk
+ui/*.idsig
+*.keystore
+
+# Configuración y notas personales: nunca al repo
+config.json
+.env
+PLAN.md
+PRODUCT.md
+.impeccable/

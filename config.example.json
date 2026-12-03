@@ -1,0 +1,51 @@
+{
+  "_léeme": "Copiá a %LOCALAPPDATA%\\cabina\\config.json solo las secciones que quieras usar y reiniciá el agente. Todo es opcional: lo que no configures no se muestra.",
+
+  "weather": { "lat": -34.6037, "lon": -58.3816 },
+
+  "weather_con_tu_estacion": {
+    "url": "https://tu-estacion.example.com/api/datos",
+    "fields": {
+      "temp": "actual.temp", "text": "cielo.estado", "icon": "cielo.clase",
+      "max": "pronostico.dias.0.tmax", "min": "pronostico.dias.0.tmin", "rain": "pronostico.dias.0.prob",
+      "sunrise": "pronostico.dias.0.amanecer", "sunset": "pronostico.dias.0.atardecer"
+    }
+  },
+
+  "investments": {
+    "holdings": [
+      { "coingecko": "bitcoin", "symbol": "BTC", "qty": 0.05, "invested": 2500 },
+      { "coingecko": "ethereum", "symbol": "ETH", "qty": 1.2, "invested": 3000 }
+    ]
+  },
+
+  "investments_con_tu_programa": {
+    "command": "python mi_portafolio.py",
+    "cwd": "C:/ruta/a/tu/programa",
+    "refresh_command": "python actualizar_precios.py"
+  },
+
+  "finance": { "command": "python mis_finanzas.py", "cwd": "C:/ruta/a/tu/programa" },
+
+  "github": { "days": 60 },
+
+  "servers": [
+    { "name": "Mi web", "url": "https://example.com" },
+    { "name": "Mi API", "url": "https://api.example.com/health" }
+  ],
+
+  "vps": {
+    "ssh": "usuario@203.0.113.10",
+    "key": "~/.ssh/id_ed25519",
+    "apps_dir": "/srv/apps",
+    "proxy_container": "caddy",
+    "stats": {
+      "secret_file": "/srv/apps/panel/.env",
+      "secret_key": "STATS_SECRET",
+      "apps": [ { "name": "mi-app", "url": "https://mi-app.example.com/api/stats/active-today" } ]
+    },
+    "site_visits": [ { "name": "mi-sitio", "host": "example.com" } ]
+  },
+
+  "spotify": { "client_id": "el Client ID de tu app de developer.spotify.com" }
+}
