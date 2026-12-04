@@ -148,6 +148,12 @@ async def admin_approve(request):
     raise web.HTTPFound("/admin")
 
 
+async def no_cache(request, response):
+    """Sin esto el WebView guarda app.js/app.css y al recargarse sigue con la versión vieja."""
+    if request.path.startswith("/ui/"):
+        response.headers["Cache-Control"] = "no-cache"
+
+
 async def index(request):
     return web.FileResponse(ROOT / "ui" / "index.html", headers={"Cache-Control": "no-cache"})
 
@@ -171,6 +177,7 @@ class Discovery(asyncio.DatagramProtocol):
 
 async def main():
     app = web.Application()
+    app.on_response_prepare.append(no_cache)
     app.add_routes([
         web.get("/", index),
         web.get("/ws", ws_handler),

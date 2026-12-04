@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#000000">
 <title>Cabina</title>
 <link rel="preload" href="/ui/fonts/barlow-condensed-600.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/ui/app.css">
+<link rel="stylesheet" href="/ui/app.css?v=11">
 </head>
 <body>
 <main>
@@ -55,23 +55,32 @@
   </section>
 
   <section id="tab-finanzas" class="tab">
-    <div class="board">
-      <header class="bh"><h2>Estado de resultados</h2>
-        <div class="seg" role="tablist"><button data-fp="month" class="on" role="tab">Este mes</button><button data-fp="year" role="tab">Este año</button></div>
+    <div class="board fz vt">
+      <header class="fz-h"><h3>Estado de resultados</h3>
+        <div class="pv-ranges" role="tablist"><button data-fp="month" class="on" role="tab">Este mes</button><button data-fp="year" role="tab">Este año</button></div>
       </header>
-      <div class="fin-head"><span>Proyecto</span><span>Ingresos</span><span>Gastos</span><span>Resultado</span></div>
-      <ol id="fin-rows" class="fin-rows"></ol>
-      <div class="fin-total"><span>Total</span><span class="num" id="fin-ti"></span><span class="num" id="fin-tg"></span><b class="num" id="fin-tr"></b></div>
+      <div class="fz-hero">
+        <div class="fz-main"><span class="fz-l" id="fz-label">Resultado del mes</span><span class="fz-big" id="fin-tr">—</span><span class="fz-note" id="fz-note"></span></div>
+        <dl class="fz-figs">
+          <div><dt>Cobros</dt><dd class="up" id="fin-ti">—</dd></div>
+          <div><dt>Gastos</dt><dd class="down" id="fin-tg">—</dd></div>
+          <div><dt>Fijos / var.</dt><dd id="fz-fv">—</dd></div>
+        </dl>
+      </div>
+      <div class="fz-bar" id="fz-bar"><span class="g"></span><span class="r"></span></div>
+      <div class="fz-barleg"><span><i class="g"></i>Gastos <b id="fz-gp">—</b></span><span><i class="r"></i>Te queda <b id="fz-rp">—</b></span></div>
+      <div class="fz-head"><span>Proyecto</span><span>Ingresos</span><span>Gastos</span><span>Resultado</span></div>
+      <ol id="fin-rows" class="fz-rows"></ol>
     </div>
-    <div class="board">
-      <header class="bh"><h2>Flujo de fondos</h2><span class="bh-sub" id="fin-upd"></span></header>
-      <div class="fin-kpis">
-        <div class="pl"><span class="pl-l">Saldo hoy</span><span class="pl-v num" id="fin-bal">—</span></div>
-        <div class="pl"><span class="pl-l">Resultado del mes</span><span class="pl-v num" id="fin-m">—</span></div>
-        <div class="pl"><span class="pl-l">Resultado del año</span><span class="pl-v num" id="fin-y">—</span></div>
+    <div class="board fz vt">
+      <header class="fz-h"><h3>Flujo de fondos</h3><span class="fz-sub" id="fin-upd"></span></header>
+      <div class="fz-kpis">
+        <div><span>Saldo hoy</span><b id="fin-bal">—</b></div>
+        <div><span>Resultado mes</span><b id="fin-m">—</b></div>
+        <div><span>Resultado año</span><b id="fin-y">—</b></div>
       </div>
       <canvas id="fin-chart" class="fin-chart" aria-label="Ingresos, gastos y saldo por mes"></canvas>
-      <div class="fin-legend"><span class="lg-in">Ingresos</span><span class="lg-out">Gastos</span><span class="lg-bal">Saldo</span></div>
+      <div class="pv-leg"><span style="--c:#34d399">Ingresos</span><span style="--c:#f87171">Gastos</span><span style="--c:#58b4f5">Saldo</span></div>
     </div>
   </section>
   <section id="tab-musica" class="tab">
@@ -135,8 +144,12 @@
         </div></header>
       <div class="c-total num" id="c-total">—</div>
       <div class="c-day num" id="c-day"></div>
-      <canvas id="c-chart" class="c-chart" aria-label="Valor del portafolio en los últimos 120 días"></canvas>
-      <div class="c-cap"><span id="c-from"></span><span>Punteado: lo invertido</span><span>Hoy</span></div>
+      <div class="pv vt">
+        <div class="pv-tabs" id="pv-tabs" role="tablist" aria-label="Gráfico"></div>
+        <div class="pv-bar"><div class="pv-ranges" id="pv-ranges"></div><span class="pv-note" id="pv-note"></span></div>
+        <canvas id="c-chart" class="c-chart" aria-label="Gráfico del portafolio"></canvas>
+        <div class="pv-leg" id="pv-leg"></div>
+      </div>
       <dl class="c-facts">
         <dt>Invertido</dt><dd id="c-inv" class="num"></dd>
         <dt>Resultado</dt><dd id="c-pnl" class="num"></dd>
@@ -153,9 +166,12 @@
         </div>
         <div class="dca-alloc" id="dca-alloc" aria-label="Reparto de cada compra"></div>
       </div>
-      <header class="bh mon-h"><h2>Activos</h2><span class="bh-sub">Total = resultado desde que compraste</span></header>
-      <div class="crows-head"><span></span><span>Parte del portafolio</span><span>Valor</span><span>Hoy</span><span>Total</span></div>
-      <ol id="c-rows" class="crows"></ol>
+      <section class="va vt">
+        <h3>Activos</h3>
+        <div class="va-dist" id="va-dist" aria-label="Distribución del portafolio"></div>
+        <div class="va-head"><span>Activo</span><span>Precio · 24h</span><span>7d</span><span>30d</span><span>Valor · G/P</span></div>
+        <ol id="c-rows" class="va-rows"></ol>
+      </section>
     </div>
   </section>
 
@@ -237,8 +253,23 @@
   </div>
 </div>
 
+<div id="dt" class="sp" hidden>
+  <div class="sp-card dt-card" role="dialog" aria-labelledby="dt-h">
+    <header class="bh"><h2 id="dt-h"></h2><span class="bh-sub dt-sub" id="dt-sub"></span>
+      <div class="seg" id="dt-seg" role="tablist"></div>
+      <button class="sp-x" id="dt-x" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6 10.6 12 5 6.4z"/></svg></button>
+    </header>
+    <div class="dt-kpis" id="dt-kpis"></div>
+    <div class="dca-alloc dt-alloc" id="dt-alloc"></div>
+    <div class="dt-body">
+      <ol id="dt-er" class="dt-er"></ol>
+      <div id="dt-graph"><canvas id="dt-chart" class="dt-chart"></canvas><div class="pv-leg" id="dt-leg"></div></div>
+    </div>
+  </div>
+</div>
+
 <div id="toasts" class="toasts" aria-live="polite"></div>
 <div id="offline"><div>Esperando la PC</div><div class="off-sub">Se reconecta sola cuando la PC esté prendida.</div></div>
-<script src="/ui/app.js"></script>
+<script src="/ui/app.js?v=11"></script>
 </body>
 </html>

@@ -677,12 +677,22 @@ function drawMap() {
 }
 
 // ---------- Cripto ----------
-function coinRow() {
-  const li = document.createElement("li");
-  li.innerHTML = '<div><div class="c-sym"></div></div><div class="c-alloc"><div class="lim-track"><div class="lim-plate num"></div></div><div class="c-qty num"></div></div><span class="c-val num"></span><span class="c-ch num"></span><span class="c-tot num"><b></b><small></small></span>';
-  return li;
-}
+// íconos de activo (círculo del color del activo con su forma)
+const ASSET_COLORS = { BTC: "#f7931a", ETH: "#3987e5", SOL: "#c77dff", LINK: "#22d3ee", AAVE: "#f472b6", BNB: "#f0b90b", USDC: "#2775ca" };
+const FALLBACK_COLORS = ["#3987e5", "#34d399", "#c77dff", "#f7931a", "#22d3ee"];
+const assetColor = (sym, i) => ASSET_COLORS[sym] || FALLBACK_COLORS[i % FALLBACK_COLORS.length];
+const GLYPHS = {
+  BTC: '<svg viewBox="0 0 32 32"><text x="16" y="24" text-anchor="middle" font-size="22" font-weight="800" font-family="Geist,sans-serif" fill="currentColor">B</text><rect x="12.5" y="2.5" width="2.4" height="5" fill="currentColor"/><rect x="17" y="2.5" width="2.4" height="5" fill="currentColor"/><rect x="12.5" y="24.5" width="2.4" height="5" fill="currentColor"/><rect x="17" y="24.5" width="2.4" height="5" fill="currentColor"/></svg>',
+  ETH: '<svg viewBox="0 0 32 32" fill="currentColor"><polygon points="16,3 16,13.2 25.5,17.6" opacity=".75"/><polygon points="16,3 6.5,17.6 16,13.2"/><polygon points="16,29 16,20.6 25.5,19.7" opacity=".75"/><polygon points="16,29 6.5,19.7 16,20.6"/><polygon points="16,18.9 6.5,17.6 16,23.3 25.5,17.6" opacity=".4"/></svg>',
+  SOL: '<svg viewBox="0 0 32 32" fill="currentColor"><polygon points="8.5,5.5 27.5,5.5 23.5,10 4.5,10"/><polygon points="4.5,14 23.5,14 27.5,18.5 8.5,18.5" opacity=".75"/><polygon points="8.5,22.5 27.5,22.5 23.5,27 4.5,27" opacity=".5"/></svg>',
+  LINK: '<svg viewBox="0 0 32 32" fill="none"><polygon points="16,3 26.5,9.2 26.5,21.8 16,28 5.5,21.8 5.5,9.2" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><polygon points="16,11.2 21,14.1 21,17.9 16,20.8 11,17.9 11,14.1" fill="currentColor"/></svg>',
+  BNB: '<svg viewBox="0 0 32 32" fill="currentColor"><rect x="9.5" y="9.5" width="13" height="13" transform="rotate(45 16 16)"/><rect x="1.5" y="14" width="6" height="4" transform="rotate(45 4.5 16)" opacity=".55"/><rect x="24.5" y="14" width="6" height="4" transform="rotate(45 27.5 16)" opacity=".55"/></svg>',
+};
+const pctCell = (x) => (x == null ? '<span class="na">—</span>' : '<span class="' + tone(x) + '">' + (x >= 0 ? "+" : "−") + num(Math.abs(x), 1) + "%</span>");
+const usdPrice = (x) => "US$ " + x.toLocaleString("es-AR", { minimumFractionDigits: x >= 1000 ? 0 : 2, maximumFractionDigits: x >= 1000 ? 0 : x < 10 ? 4 : 2 });
+let inv = null;
 render.investments = (d) => {
+  inv = d;
   const rb = $("#c-refresh");
   rb.classList.toggle("busy", !!d.refreshing);
   $("span", rb).textContent = d.refreshing ? "Actualizando…" : "Actualizar";
@@ -699,31 +709,38 @@ render.investments = (d) => {
   pe.className = "num " + (pnl >= 0 ? "up" : "down");
   $("#c-fx-l").textContent = d.fx ? "En " + d.fx.currency : "";
   $("#c-ars").textContent = d.fx ? num(d.total * d.fx.rate) + " " + d.fx.currency : "";
-  $(".c-chart").hidden = $(".c-cap").hidden = !(d.history && d.history.length > 1);
+  $(".pv").hidden = !(d.history && d.history.length > 1);
   $(".dca").hidden = !d.dca;
-  chartData = d.history || [];
   renderDca(d.dca);
-  if (chartData.length) $("#c-from").textContent = new Date(chartData[0][0] + "T12:00").toLocaleDateString("es-AR", { day: "numeric", month: "short" });
+  pvControls();
   drawChart();
   $("#c-upd").textContent = d.error ? "Sin actualizar · la fuente no respondió" : ago(d.ts).replace("hace ", "");
-  slots($("#c-rows"), 5, coinRow).forEach((li, i) => {
-    const a = d.assets[i];
-    li.classList.toggle("empty", !a);
-    if (!a) return;
-    $(".c-sym", li).textContent = a.symbol;
-    const p = $(".lim-plate", li);
-    p.style.width = Math.max(a.alloc, 4) + "%";
-    p.textContent = num(a.alloc) + "%";
-    $(".c-qty", li).textContent = num(a.qty, a.qty < 1 ? 4 : 2) + " " + a.symbol + (a.price ? " · " + usd(a.price) : "");
-    $(".c-val", li).textContent = usd(a.value);
-    const ch = $(".c-ch", li);
-    ch.textContent = a.ch24 == null ? "" : signed(a.ch24);
-    ch.className = "c-ch num " + (a.ch24 >= 0 ? "up" : "down");
-    const tot = $(".c-tot", li);
-    tot.className = "c-tot num " + (a.pnlPct >= 0 ? "up" : "down");
-    $("b", tot).textContent = a.pnlPct == null ? "" : signed(a.pnlPct);
-    $("small", tot).textContent = a.pnl == null ? "" : (a.pnl >= 0 ? "+" : "−") + usd(Math.abs(a.pnl));
+  const held = d.assets;
+  const dist = $("#va-dist");
+  dist.textContent = "";
+  held.forEach((a, i) => { const s = document.createElement("div"); s.style.width = a.alloc + "%"; s.style.background = assetColor(a.symbol, i); dist.appendChild(s); });
+  const ol = $("#c-rows");
+  ol.textContent = "";
+  held.forEach((a, i) => {
+    const li = document.createElement("li"), col = assetColor(a.symbol, i);
+    li.innerHTML = '<div class="va-a"><span class="va-ic"></span><div><div class="va-sym"></div><small></small></div></div>' +
+      '<div><div class="va-p"></div><small></small></div><div></div><div></div><div><div class="va-v"></div><small></small></div>';
+    const ic = $(".va-ic", li);
+    ic.style.background = col; ic.style.boxShadow = "0 2px 8px -2px " + col + "80";
+    if (GLYPHS[a.symbol]) ic.innerHTML = GLYPHS[a.symbol]; else ic.textContent = a.symbol.slice(0, 1);
+    const sym = $(".va-sym", li); sym.textContent = a.symbol; sym.style.color = col;
+    const cells = li.children;
+    $("small", cells[0]).textContent = num(a.alloc, 1) + "%";
+    $(".va-p", li).textContent = a.price != null ? usdPrice(a.price) : "—";
+    $("small", cells[1]).innerHTML = pctCell(a.ch24);
+    cells[2].innerHTML = pctCell(a.ch7);
+    cells[3].innerHTML = pctCell(a.ch30);
+    $(".va-v", li).textContent = usd(a.value);
+    $("small", cells[4]).innerHTML = pctCell(a.pnlPct);
+    li.onclick = () => openDetail("asset", a.symbol);
+    ol.appendChild(li);
   });
+  if (dt) paintDetail();
 };
 
 function renderDca(d) {
@@ -741,49 +758,325 @@ function renderDca(d) {
   const p = d.plan;
   $("#dca-sub").textContent = p ? usd(p.amount) + " por semana · próxima " +
     new Date(p.next).toLocaleString("es-AR", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).replace(".", "") : "Sin plan activo";
-  const box = $("#dca-alloc");
+  fillAlloc($("#dca-alloc"), p);
+}
+// reparto de cada compra; con "each" suma lo que va a cada activo por compra
+function fillAlloc(box, p, each) {
   box.textContent = "";
   (p ? p.allocations : []).forEach((a) => {
     const el = document.createElement("span");
     el.style.flex = a.pct + " 1 0";
-    el.textContent = a.pct >= 8 ? a.symbol + " " + num(a.pct) + "%" : a.symbol;
+    el.textContent = a.pct >= 8 ? a.symbol + " " + num(a.pct) + "%" + (each && a.pct >= 20 ? " · " + usd(p.amount * a.pct / 100) : "") : a.symbol;
     box.appendChild(el);
   });
 }
-let chartData = [];
-function drawChart() {
-  const cv = $("#c-chart");
-  if (chartData.length < 2 || !cv.offsetParent) return;
-  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
-  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+// ---------- Gráfico del portafolio: Ganancia / Pérdida, Rendimiento y Valor ----------
+// historia: [fecha, valor, invertido, precio BTC, precio ETH, % del día sin aportes]; las 3 últimas son opcionales
+const PV_TABS = [["pnl", "Ganancia / Pérdida"], ["perf", "Rendimiento"], ["value", "Valor"]];
+const PV_RANGES = [["1s", 7, "1S"], ["1m", 30, "1M"], ["3m", 90, "3M"], ["6m", 180, "6M"], ["1a", 365, "1A"], ["todo", 0, "Todo"]];
+const POS = "#34d399", NEG = "#f87171", PV_L = 58; // PV_L: margen izquierdo de las etiquetas del eje
+let pv = { tab: "pnl", range: "todo" };
+const pvHist = () => (inv && inv.history) || [];
+function pvRanges(h) { // solo los rangos más cortos que la historia, más Todo
+  const span = h.length ? (Date.parse(h[h.length - 1][0]) - Date.parse(h[0][0])) / 864e5 : 0;
+  return PV_RANGES.filter(([, d]) => !d || d < span);
+}
+function pvPoints(h, range) {
+  const d = (PV_RANGES.find((r) => r[0] === range) || [])[1];
+  if (!d || !h.length) return h;
+  const cut = Date.parse(h[h.length - 1][0]) - d * 864e5;
+  return h.filter((p) => Date.parse(p[0]) >= cut);
+}
+function pvSeries(tab, pts) { // [{ y, color, dash, width, sign, fill }]; la última es la principal
+  if (tab === "pnl") return [{ y: pts.map((p) => (p[2] > 0 ? ((p[1] - p[2]) / p[2]) * 100 : null)), sign: true, fill: true }];
+  if (tab === "value") {
+    const up = pts[pts.length - 1][1] >= pts[0][1];
+    return [{ y: pts.map((p) => p[2]), color: "#a3a3a3", dash: [4, 5], width: 1.5 }, { y: pts.map((p) => p[1]), color: up ? POS : NEG, fill: true }];
+  }
+  // Rendimiento: la cartera compone el % diario (sin aportes);
+  // BTC y ETH, % desde su primer precio dentro del rango
+  const base = (k) => (pts.find((p) => p[k]) || [])[k];
+  const b = base(3), e = base(4);
+  let g = 1;
+  return [
+    { y: pts.map((p) => (b && p[3] ? (p[3] / b - 1) * 100 : null)), color: ASSET_COLORS.BTC, dash: [6, 4], width: 1.5 },
+    { y: pts.map((p) => (e && p[4] ? (p[4] / e - 1) * 100 : null)), color: ASSET_COLORS.ETH, dash: [2, 3], width: 1.5 },
+    { y: pts.map((p, i) => { if (i > 0 && p[5] != null) g *= 1 + p[5] / 100; return (g - 1) * 100; }), sign: true },
+  ];
+}
+function niceStep(x) { const p = Math.pow(10, Math.floor(Math.log10(x))), m = x / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
+function drawPV(cv, tab, range, sel) {
+  const pts = pvPoints(pvHist(), range);
+  if (pts.length < 2 || !cv.offsetParent) return;
+  const dpr = devicePixelRatio || 1, w = cv.clientWidth, H = cv.clientHeight;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(H * dpr);
   const c = cv.getContext("2d");
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const vals = chartData.map((p) => p[1]).concat(chartData.map((p) => p[2]));
-  const lo = Math.min.apply(null, vals) * 0.97, hi = Math.max.apply(null, vals) * 1.02;
-  const top = 10, bot = h - 6, X = (i) => (i / (chartData.length - 1)) * (w - 90), Y = (v) => bot - ((v - lo) / (hi - lo)) * (bot - top);
-  // referencias: máximo y mínimo del período
-  c.font = "500 12px Barlow, sans-serif"; c.fillStyle = "#d2cbb9"; c.strokeStyle = "#4a443a"; c.lineWidth = 1;
-  const vmax = Math.max.apply(null, chartData.map((p) => p[1])), vmin = Math.min.apply(null, chartData.map((p) => p[1]));
-  [vmax, vmin].forEach((v) => {
-    c.beginPath(); c.moveTo(0, Y(v) + 0.5); c.lineTo(w, Y(v) + 0.5); c.stroke();
+  const S = pvSeries(tab, pts), vals = [].concat.apply([], S.map((s) => s.y)).filter((v) => v != null);
+  if (tab !== "value") vals.push(0);
+  let lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+  const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
+  const n = pts.length, top = 6, bot = H - 24;
+  const X = (i) => PV_L + (i / (n - 1)) * (w - PV_L - 4), Y = (v) => bot - ((v - lo) / (hi - lo)) * (bot - top);
+  // grilla horizontal y eje Y
+  const step = niceStep((hi - lo) / 4);
+  c.font = "500 12px Geist, sans-serif"; c.textAlign = "right"; c.fillStyle = "#737373"; c.lineWidth = 1;
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    const y = Math.round(Y(v)) + 0.5;
+    c.strokeStyle = Math.abs(v) < step / 2 && tab !== "value" ? "rgba(255,255,255,.16)" : "rgba(255,255,255,.055)";
+    c.beginPath(); c.moveTo(PV_L, y); c.lineTo(w, y); c.stroke();
+    const t = tab === "value" ? (Math.abs(v) >= 1000 ? num(v / 1000, step >= 1000 ? 0 : 1) + " k" : num(v)) : num(v, step < 1 ? 1 : 0) + "%";
+    c.fillText(t, PV_L - 8, y + 4);
+  }
+  // eje X: cuatro fechas
+  c.textAlign = "center";
+  [0, 1, 2, 3].forEach((k) => {
+    const i = Math.round((k * (n - 1)) / 3);
+    c.textAlign = k === 0 ? "left" : k === 3 ? "right" : "center";
+    c.fillText(new Date(pts[i][0] + "T12:00").toLocaleDateString("es-AR", { day: "numeric", month: "short" }).replace(".", ""), X(i), H - 6);
   });
-  const label = (v) => { // etiqueta con fondo del tablero, por encima de las líneas
-    const t = usd(v), tw = c.measureText(t).width;
-    c.fillStyle = "#000000"; c.fillRect(w - tw - 10, Y(v) - 9, tw + 10, 18);
-    c.fillStyle = "#d2cbb9"; c.fillText(t, w - tw - 4, Y(v) + 4);
+  // series: verde arriba del cero y rojo abajo cuando la serie es de signo
+  const z = Math.min(1, Math.max(0, (Y(0) - top) / (bot - top)));
+  const split = (a, b, ta, tb) => { const g = c.createLinearGradient(0, top, 0, bot); g.addColorStop(0, a); g.addColorStop(z, ta); g.addColorStop(z, tb); g.addColorStop(1, b); return g; };
+  S.forEach((s) => {
+    const idx = s.y.map((v, i) => (v == null ? -1 : i)).filter((i) => i >= 0);
+    if (idx.length < 2) return;
+    const path = () => { c.beginPath(); smoothPath(c, idx.map((i) => [X(i), Y(s.y[i])])); };
+    if (s.fill) {
+      path();
+      const base = s.sign ? Y(0) : bot;
+      c.lineTo(X(idx[idx.length - 1]), base); c.lineTo(X(idx[0]), base); c.closePath();
+      if (s.sign) c.fillStyle = split("rgba(52,211,153,.28)", "rgba(248,113,113,.28)", "rgba(52,211,153,0)", "rgba(248,113,113,0)");
+      else { const g = c.createLinearGradient(0, top, 0, bot); g.addColorStop(0, s.color + "40"); g.addColorStop(1, s.color + "00"); c.fillStyle = g; }
+      c.fill();
+    }
+    path();
+    c.setLineDash(s.dash || []);
+    c.strokeStyle = s.sign ? split(POS, NEG, POS, NEG) : s.color;
+    c.lineWidth = s.width || 2.5; c.lineJoin = c.lineCap = "round";
+    c.stroke();
+    c.setLineDash([]);
+  });
+  if (sel != null) { // día marcado con el dedo
+    const sx = Math.round(X(sel)) + 0.5;
+    c.strokeStyle = "rgba(255,255,255,.3)"; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(sx, top); c.lineTo(sx, bot); c.stroke();
+    S.forEach((s) => {
+      const v = s.y[sel];
+      if (v == null) return;
+      c.fillStyle = s.sign ? (v >= 0 ? POS : NEG) : s.color; c.strokeStyle = "#141416"; c.lineWidth = 2;
+      c.beginPath(); c.arc(X(sel), Y(v), 5, 0, 6.2832); c.fill(); c.stroke();
+    });
+  }
+}
+const PV_LEGEND = {
+  perf: '<span style="--c:#ececef">Cartera</span><span class="dash" style="--c:#f7931a">BTC</span><span class="dot" style="--c:#3987e5">ETH</span>',
+  value: '<span style="--c:#34d399">Valor</span><span class="dash" style="--c:#a3a3a3">Lo invertido</span>',
+};
+function pvControls() { // pestañas y rangos de la tarjeta; Rendimiento solo si la fuente manda BTC, ETH y el % diario
+  const h = pvHist(), tabs = PV_TABS.filter(([k]) => k !== "perf" || (h.length && h[0].length >= 6)), ranges = pvRanges(h);
+  if (!tabs.some((t) => t[0] === pv.tab)) pv.tab = "pnl";
+  if (!ranges.some((r) => r[0] === pv.range)) pv.range = "todo";
+  const mk = (box, list, cur, pick) => {
+    box.textContent = "";
+    list.forEach(([k, a, b]) => {
+      const el = document.createElement("button");
+      el.type = "button"; el.textContent = b || a; el.classList.toggle("on", k === cur);
+      el.onclick = (e) => { e.stopPropagation(); pick(k); pvControls(); drawChart(); };
+      box.appendChild(el);
+    });
   };
-  // invertido (punteado)
-  c.setLineDash([4, 5]); c.strokeStyle = "#d2cbb9"; c.lineWidth = 1.5;
-  c.beginPath(); chartData.forEach((p, i) => (i ? c.lineTo(X(i), Y(p[2])) : c.moveTo(X(i), Y(p[2])))); c.stroke();
-  c.setLineDash([]);
-  // valor
-  c.beginPath(); chartData.forEach((p, i) => (i ? c.lineTo(X(i), Y(p[1])) : c.moveTo(X(i), Y(p[1]))));
-  c.strokeStyle = "#fff8ec"; c.lineWidth = 2.5; c.lineJoin = "round"; c.stroke();
-  c.lineTo(X(chartData.length - 1), bot); c.lineTo(0, bot); c.closePath();
-  c.fillStyle = "rgba(255,248,236,.07)"; c.fill();
-  const lx = X(chartData.length - 1), ly = Y(chartData[chartData.length - 1][1]);
-  c.fillStyle = "#ffd21f"; c.beginPath(); c.arc(lx, ly, 5, 0, 6.2832); c.fill();
-  label(vmax); label(vmin);
+  mk($("#pv-tabs"), tabs, pv.tab, (k) => { pv.tab = k; });
+  mk($("#pv-ranges"), ranges, pv.range, (k) => { pv.range = k; });
+  $("#pv-leg").innerHTML = PV_LEGEND[pv.tab] || "";
+  // Rendimiento: cuánto le saca la cartera a BTC en el rango
+  const note = $("#pv-note");
+  note.textContent = "";
+  if (pv.tab === "perf") {
+    const pts = pvPoints(h, pv.range), S = pts.length > 1 ? pvSeries("perf", pts) : null;
+    const btc = S && S[0].y[pts.length - 1], edge = S && btc != null ? S[2].y[pts.length - 1] - btc : null;
+    if (edge != null) note.innerHTML = (edge >= 0 ? "Le gana a BTC por " : "Queda debajo de BTC por ") + '<b class="' + tone(edge) + '">' + num(Math.abs(edge), 1) + " pts</b>";
+  }
+}
+function drawChart() { drawPV($("#c-chart"), pv.tab, pv.range); }
+
+// ---------- Detalle: tocar un proyecto, el gráfico, un activo o el DCA ----------
+let dt = null; // { kind, key, tab, sel, n }
+function openDetail(kind, key, tab) { dt = { kind, key, tab, sel: null }; $("#dt").hidden = false; paintDetail(); }
+function closeDetail() { dt = null; $("#dt").hidden = true; }
+$("#dt-x").onclick = closeDetail;
+$("#dt").onclick = (e) => { if (e.target.id === "dt") closeDetail(); };
+$("#c-chart").onclick = () => openDetail("chart", null, pv.range);
+$(".dca").onclick = () => openDetail("dca");
+const pmUsd = (x) => (x >= 0 ? "+" : "−") + usd(Math.abs(x));
+const tone = (x) => (x >= 0 ? "up" : "down");
+const price = (x) => (x >= 100 ? usd(x) : "US$ " + num(x, x >= 1 ? 2 : 4));
+const dayLabel = (x) => new Date(x.length === 10 ? x + "T12:00" : x).toLocaleDateString("es-AR", { day: "numeric", month: "short", year: "numeric" }).replace(".", "");
+function paintDetail() {
+  if (!dt) return;
+  $("#dt-alloc").hidden = dt.kind !== "dca";
+  dtKpis([]); dtTable("", []); dtChart(null);
+  ({ fin: paintFin, chart: paintChart, asset: paintAsset, dca: paintDca })[dt.kind]();
+}
+function dtHead(title, sub, tabs) { // tabs: [[clave, texto]]; si la elegida no está, queda la primera
+  $("#dt-h").textContent = title;
+  $("#dt-sub").textContent = sub || "";
+  if (tabs.length && !tabs.some((t) => t[0] === dt.tab)) dt.tab = tabs[0][0];
+  const box = $("#dt-seg");
+  box.textContent = "";
+  box.hidden = tabs.length < 2;
+  tabs.forEach(([k, label]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.setAttribute("role", "tab"); b.textContent = label;
+    b.classList.toggle("on", k === dt.tab);
+    b.onclick = () => { dt.tab = k; dt.sel = null; paintDetail(); };
+    box.appendChild(b);
+  });
+}
+function dtKpis(list) { // [etiqueta, valor, debajo, "up"|"down"]; los false no se muestran
+  const box = $("#dt-kpis"), items = list.filter(Boolean);
+  box.textContent = "";
+  box.hidden = !items.length;
+  items.forEach(([l, v, s, cls]) => {
+    const el = document.createElement("div");
+    el.className = "pl";
+    el.innerHTML = '<span class="pl-l"></span><span class="pl-v num"></span><span class="pl-s num"></span>';
+    $(".pl-l", el).textContent = l;
+    $(".pl-v", el).textContent = v;
+    if (cls) $(".pl-v", el).classList.add(cls);
+    $(".pl-s", el).textContent = s || "";
+    box.appendChild(el);
+  });
+}
+function dtChart(draw, legend) {
+  $("#dt-graph").hidden = !draw;
+  $("#dt-leg").innerHTML = legend || "";
+  if (draw) draw($("#dt-chart"));
+}
+function dtTable(kind, rows) { // filas: [clase, celda, celda...]
+  const ol = $("#dt-er");
+  ol.className = "dt-er " + kind;
+  ol.textContent = "";
+  ol.hidden = !rows.length;
+  rows.forEach(([cls, ...cells]) => {
+    const li = document.createElement("li");
+    li.className = cls;
+    cells.forEach((c) => { const s = document.createElement("span"); s.textContent = c; li.appendChild(s); });
+    ol.appendChild(li);
+  });
+}
+function paintFin() {
+  const p = fin && fin.projects && fin.projects.find((x) => x.name === dt.key);
+  if (!p) return closeDetail();
+  dtHead(p.name, "", [["month", "Resultados del mes"], ["year", "Resultados del año"], ["flow", "Flujo de fondos"]]);
+  if (dt.tab === "flow") return paintFlow(p);
+  // estado de resultados: cada sección con sus conceptos (si la fuente los manda) y su total
+  const cur = fin.currency, t = p[dt.tab];
+  if (!t) return dtTable("er", [["sec", dt.tab === "month" ? "Sin movimientos este mes" : "Sin movimientos este año"]]);
+  const inc = t.income || 0, lines = t.lines || [], rows = [];
+  const pct = (x) => (inc ? num((Math.abs(x) / inc) * 100) + " %" : "");
+  [["income", "Ingresos", 1], ["variable", "Costos variables", -1], ["fixed", "Costos fijos", -1]].forEach(([k, label, sign]) => {
+    if (k === "fixed") rows.push(["mc", "Margen de contribución", money(inc - (t.variable || 0), cur), pct(inc - (t.variable || 0))]);
+    const total = (t[k] || 0) * sign;
+    let ls = lines.filter((l) => l.type === k).sort((a, b) => b.amount - a.amount);
+    // ponytail: más de 6 conceptos se resumen en "Otros" para que entre sin scroll
+    if (ls.length > 6) ls = ls.slice(0, 5).concat({ name: "Otros", amount: ls.slice(5).reduce((a, l) => a + l.amount, 0) });
+    if (!ls.length) return rows.push(["tot", label, money(total, cur), pct(total)]);
+    rows.push(["sec", label]);
+    ls.forEach((l) => rows.push(["ln", l.name, money(l.amount * sign, cur), pct(l.amount)]));
+    rows.push(["tot", "Total " + label.toLowerCase(), money(total, cur), pct(total)]);
+  });
+  const res = inc - (t.fixed || 0) - (t.variable || 0);
+  rows.push(["res " + tone(res), "Resultado", money(res, cur), inc ? "Margen " + num((res / inc) * 100) + " %" : ""]);
+  dtTable("er", rows);
+}
+function paintFlow(p) { // flujo de fondos del proyecto, mes a mes, con lo acumulado
+  const cur = fin.currency, ms = p.months || [];
+  if (!ms.length) return dtTable("fl", [["sec", "Sin movimientos en los últimos 12 meses"]]);
+  let acc = 0, ti = 0, te = 0;
+  const rows = [["head", "Mes", "Ingresos", "Egresos", "Neto", "Acumulado"]];
+  ms.forEach((m) => {
+    acc += m.income - m.expenses; ti += m.income; te += m.expenses;
+    rows.push(["", new Date(m.month + "-15T12:00").toLocaleDateString("es-AR", { month: "short", year: "2-digit" }).replace(".", ""),
+      moneyShort(m.income, cur), moneyShort(-m.expenses, cur), moneyShort(m.income - m.expenses, cur), moneyShort(acc, cur)]);
+  });
+  rows.push(["tot", "Total", moneyShort(ti, cur), moneyShort(-te, cur), moneyShort(ti - te, cur), ""]);
+  dtTable("fl", rows);
+  dtChart((cv) => drawFinance(cv, { months: ms, opening: 0, balLabel: "Acumulado" }, dt.sel),
+    '<span style="--c:#34d399">Ingresos</span><span style="--c:#f87171">Gastos</span><span style="--c:#58b4f5">Acumulado</span>');
+}
+function paintChart() {
+  const h = pvHist();
+  if (h.length < 2) return closeDetail();
+  dtHead((PV_TABS.find((t) => t[0] === pv.tab) || PV_TABS[0])[1], "", pvRanges(h).map(([k, , l]) => [k, l]));
+  const pts = pvPoints(h, dt.tab), i = dt.sel == null ? pts.length - 1 : Math.min(dt.sel, pts.length - 1), [day, v, iv] = pts[i];
+  dt.n = pts.length;
+  if (pv.tab === "perf") {
+    const [b, e, cart] = pvSeries("perf", pts).map((s) => s.y[i]);
+    dtKpis([
+      ["Cartera", signed(cart), dayLabel(day), tone(cart)],
+      b != null && ["BTC", signed(b), "", tone(b)],
+      e != null && ["ETH", signed(e), "", tone(e)],
+      b != null && ["Contra BTC", (cart - b >= 0 ? "+" : "−") + num(Math.abs(cart - b), 1) + " pts", "", tone(cart - b)],
+    ]);
+  } else {
+    const first = pts[0], last = pts[pts.length - 1], gain = last[1] - first[1] - (last[2] - first[2]);
+    dtKpis([
+      ["Valor", usd(v), dayLabel(day)],
+      ["Invertido", usd(iv)],
+      ["Resultado", pmUsd(v - iv), iv ? signed(((v - iv) / iv) * 100) : "", tone(v - iv)],
+      ["Ganancia del período", pmUsd(gain), "Aportaste " + usd(last[2] - first[2]), tone(gain)],
+    ]);
+  }
+  dtChart((cv) => drawPV(cv, pv.tab, dt.tab, i), PV_LEGEND[pv.tab] || "");
+}
+// tocar o arrastrar sobre el gráfico marca ese día (misma escala X que drawPV)
+$("#dt-chart").addEventListener("pointermove", dtScrub);
+$("#dt-chart").addEventListener("pointerdown", dtScrub);
+["pointerup", "pointerleave", "pointercancel"].forEach((ev) => $("#dt-chart").addEventListener(ev, () => {
+  if (dt && dt.kind === "fin" && dt.sel != null) { dt.sel = null; paintDetail(); }
+}));
+function dtScrub(e) {
+  if (dt && dt.kind === "fin" && dt.tab === "flow") { dt.sel = finIndex(e); return paintDetail(); }
+  if (!dt || dt.kind !== "chart" || dt.n < 2) return;
+  const i = Math.round(((e.offsetX - PV_L) / (e.currentTarget.clientWidth - PV_L - 4)) * (dt.n - 1));
+  dt.sel = Math.max(0, Math.min(dt.n - 1, i));
+  paintChart();
+}
+function paintAsset() {
+  const a = inv && inv.assets && inv.assets.find((x) => x.symbol === dt.key);
+  if (!a) return closeDetail();
+  const invested = a.invested != null ? a.invested : a.pnl != null ? a.value - a.pnl : null;
+  const be = a.breakEven != null ? a.breakEven : invested != null && a.qty ? invested / a.qty : null;
+  const plan = inv.dca && inv.dca.plan, part = plan && plan.allocations.find((x) => x.symbol === a.symbol);
+  dtHead(a.symbol, a.name || "", []);
+  dtKpis([
+    ["Valor", usd(a.value), num(a.qty, a.qty < 1 ? 4 : 2) + " " + a.symbol + " · " + num(a.alloc) + " % del portafolio"],
+    a.price != null && ["Precio", price(a.price), a.ch24 == null ? "" : "Hoy " + signed(a.ch24)],
+    be != null && ["Compra promedio", price(be)],
+    invested != null && ["Invertido", usd(invested)],
+    a.pnlPct != null && ["Resultado", signed(a.pnlPct), a.pnl == null ? "" : pmUsd(a.pnl), tone(a.pnlPct)],
+    a.ch7 != null && ["7 días", signed(a.ch7), "", tone(a.ch7)],
+    a.ch30 != null && ["30 días", signed(a.ch30), "", tone(a.ch30)],
+    part && ["En cada compra DCA", usd((plan.amount * part.pct) / 100), num(part.pct) + " % de " + usd(plan.amount)],
+  ]);
+}
+function paintDca() {
+  const d = inv && inv.dca;
+  if (!d) return closeDetail();
+  const p = d.plan, pnl = d.value - d.invested;
+  dtHead("DCA", p ? (p.name ? p.name + " · " : "") + usd(p.amount) + " por semana" : "Sin plan activo", []);
+  dtKpis([
+    ["Aportado", usd(d.invested), d.activations + " compras · " + d.weeks + " semanas"],
+    ["Vale hoy", usd(d.value)],
+    ["Resultado", pmUsd(pnl), d.invested ? signed((pnl / d.invested) * 100) : "", tone(pnl)],
+    d.diffPct != null && ["Contra solo BTC", signed(d.diffPct), d.btcOnly != null ? "Solo BTC valdría " + usd(d.btcOnly) : "", tone(d.diffPct)],
+    d.avgWeekly != null && ["Promedio por semana", usd(d.avgWeekly)],
+    d.lastDate && ["Última compra", dayLabel(d.lastDate)],
+    p && p.next && ["Próxima compra", dayLabel(p.next), new Date(p.next).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })],
+  ]);
+  fillAlloc($("#dt-alloc"), p, true);
+  $("#dt-alloc").hidden = !p;
 }
 
 // ---------- Deploys ----------
@@ -993,7 +1286,7 @@ function moneyShort(x, cur) {
 const tot = (t) => (t ? { inc: t.income || 0, exp: (t.fixed || 0) + (t.variable || 0) } : null);
 function finRow() {
   const li = document.createElement("li");
-  li.innerHTML = '<span class="f-name"></span><span class="num"></span><span class="num"></span><b class="num"></b>';
+  li.innerHTML = '<div><div class="fz-n"></div><small></small></div><span></span><span></span><div><b></b><small></small></div>';
   return li;
 }
 function renderFinance() {
@@ -1002,27 +1295,44 @@ function renderFinance() {
   if (d.configured === false) { $("#fin-upd").textContent = "Conectá tus finanzas en config.json (ver README)"; return; }
   if (!d.projects) { $("#fin-upd").textContent = d.error ? "La fuente no respondió" : ""; return; }
   const cur = d.currency;
-  const rows = d.projects.map((p) => ({ name: p.name, t: tot(p[finPeriod]) }))
+  const rows = d.projects.map((p) => ({ name: p.name, raw: p[finPeriod], t: tot(p[finPeriod]) }))
     .sort((a, b) => (b.t ? b.t.inc - b.t.exp : -Infinity) - (a.t ? a.t.inc - a.t.exp : -Infinity));
-  let ti = 0, tg = 0;
-  slots($("#fin-rows"), Math.max(8, rows.length), finRow).forEach((li, i) => {
-    const r = rows[i];
-    li.className = !r ? "empty" : r.t ? "" : "quiet";
-    if (!r) return;
-    $(".f-name", li).textContent = r.name;
-    const [inc, exp, res] = li.querySelectorAll(".num");
-    if (!r.t) { inc.textContent = exp.textContent = "—"; res.textContent = "Sin movimientos"; res.className = "num"; return; }
-    ti += r.t.inc; tg += r.t.exp;
-    inc.textContent = money(r.t.inc, cur);
-    exp.textContent = money(-r.t.exp, cur);
-    res.textContent = money(r.t.inc - r.t.exp, cur);
-    res.className = "num " + (r.t.inc - r.t.exp >= 0 ? "up" : "down");
+  let ti = 0, tg = 0, tf = 0, tv = 0;
+  const ol = $("#fin-rows");
+  ol.textContent = "";
+  rows.forEach((r) => {
+    const li = finRow(), [a, inc, exp, res] = li.children;
+    $(".fz-n", a).textContent = r.name;
+    li.onclick = () => openDetail("fin", r.name, finPeriod);
+    if (!r.t) {
+      li.className = "quiet";
+      $("small", a).textContent = "Sin movimientos";
+      inc.textContent = exp.textContent = "—";
+    } else {
+      ti += r.t.inc; tg += r.t.exp; tf += r.raw.fixed || 0; tv += r.raw.variable || 0;
+      const v = r.t.inc - r.t.exp;
+      inc.textContent = money(r.t.inc, cur);
+      exp.textContent = money(-r.t.exp, cur);
+      $("b", res).textContent = money(v, cur);
+      $("b", res).className = tone(v);
+      $("small", res).textContent = r.t.inc ? "Margen " + num((v / r.t.inc) * 100) + " %" : "";
+    }
+    ol.appendChild(li);
   });
+  // resumen del período: resultado, cobros, gastos y cuánto de lo cobrado se fue en gastos
+  const res = ti - tg, gp = ti ? Math.min(100, (tg / ti) * 100) : tg ? 100 : 0;
+  $("#fz-label").textContent = finPeriod === "month" ? "Resultado del mes" : "Resultado del año";
+  const big = $("#fin-tr");
+  big.textContent = money(res, cur);
+  big.className = "fz-big " + (res < 0 ? "down" : "");
+  $("#fz-note").textContent = !ti && !tg ? "Sin movimientos" : ti ? "Margen " + num((res / ti) * 100) + " %" : "Sin cobros";
   $("#fin-ti").textContent = money(ti, cur);
   $("#fin-tg").textContent = money(-tg, cur);
-  const tr = $("#fin-tr");
-  tr.textContent = money(ti - tg, cur);
-  tr.className = "num " + (ti - tg >= 0 ? "up" : "down");
+  $("#fz-fv").textContent = moneyShort(-tf, cur) + " / " + moneyShort(-tv, cur);
+  $("#fz-bar .g").style.width = gp + "%";
+  $("#fz-bar .r").style.width = (ti || tg ? 100 - gp : 0) + "%";
+  $("#fz-gp").textContent = num(gp) + " %";
+  $("#fz-rp").textContent = num(100 - gp) + " %";
   // indicadores del flujo
   const months = d.months || [];
   let bal = d.opening || 0;
@@ -1031,44 +1341,116 @@ function renderFinance() {
   [["#fin-bal", bal], ["#fin-m", sum("month")], ["#fin-y", sum("year")]].forEach(([id, v]) => {
     const el = $(id);
     el.textContent = moneyShort(v, cur);
-    el.className = "pl-v num " + (v >= 0 ? "" : "down");
+    el.className = v >= 0 ? "" : "down";
   });
-  $("#fin-upd").textContent = d.error ? "Sin actualizar · la fuente no respondió" : ago(d.ts).replace("hace ", "");
+  $("#fin-upd").textContent = d.error ? "Sin actualizar · la fuente no respondió" : ago(d.ts).replace("hace ", "Actualizado hace ");
   drawFinance();
 }
-render.finance = (d) => { fin = d; renderFinance(); };
+render.finance = (d) => { fin = d; renderFinance(); if (dt) paintDetail(); };
 $$("[data-fp]").forEach((b) => {
   b.onclick = () => { finPeriod = b.dataset.fp; $$("[data-fp]").forEach((x) => x.classList.toggle("on", x === b)); renderFinance(); };
 });
-function drawFinance() {
-  const cv = $("#fin-chart");
-  if (!fin || !fin.months || !fin.months.length || !cv.offsetParent) return;
+// curva suave y monótona (como "monotone" de Recharts): no se pasa de los valores reales
+function smoothPath(c, P) {
+  const n = P.length;
+  if (!n) return;
+  c.moveTo(P[0][0], P[0][1]);
+  if (n < 3) { if (n === 2) c.lineTo(P[1][0], P[1][1]); return; }
+  const d = [], m = [];
+  for (let i = 0; i < n - 1; i++) d.push((P[i + 1][1] - P[i][1]) / (P[i + 1][0] - P[i][0] || 1));
+  m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i]);
+  for (let i = 0; i < n - 1; i++) {
+    const h = (P[i + 1][0] - P[i][0]) / 3;
+    c.bezierCurveTo(P[i][0] + h, P[i][1] + m[i] * h, P[i + 1][0] - h, P[i + 1][1] - m[i + 1] * h, P[i + 1][0], P[i + 1][1]);
+  }
+}
+function roundBox(c, x, y, w, h, r) {
+  c.beginPath(); c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+// Flujo de fondos: ingresos y gastos como áreas suaves, el saldo como línea; sel = mes tocado (muestra sus números)
+function drawFinance(cv = $("#fin-chart"), d = fin, sel = null) {
+  if (!d || !d.months || !d.months.length || !cv.offsetParent) return;
   const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   const c = cv.getContext("2d");
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const ms = fin.months, n = ms.length, bottom = h - 22, top = 8;
-  let bal = fin.opening || 0;
+  const ms = d.months, n = ms.length, L = 56, pad = 16, bottom = h - 26, top = 12, cur = fin && fin.currency;
+  let bal = d.opening || 0;
   const bals = ms.map((m) => (bal += m.income - m.expenses));
-  const hi = Math.max.apply(null, ms.map((m) => Math.max(m.income, m.expenses)).concat(bals, [1]));
-  const lo = Math.min.apply(null, bals.concat([0]));
+  let hi = Math.max.apply(null, ms.map((m) => Math.max(m.income, m.expenses)).concat(bals, [1]));
+  let lo = Math.min.apply(null, bals.concat([0]));
+  const step = niceStep((hi - lo) / 4 || 1);
+  hi = Math.ceil(hi / step) * step; lo = Math.floor(lo / step) * step;
   const Y = (v) => bottom - ((v - lo) / (hi - lo || 1)) * (bottom - top);
-  const slot = w / n, bw = Math.min(26, slot / 3);
-  c.strokeStyle = "#4f493e"; c.lineWidth = 1;
-  c.beginPath(); c.moveTo(0, Math.round(Y(0)) + 0.5); c.lineTo(w, Math.round(Y(0)) + 0.5); c.stroke();
-  c.font = "500 12px Barlow, sans-serif"; c.textAlign = "center"; c.fillStyle = "#d2cbb9";
+  const x0 = n > 1 ? L + pad : (L + w) / 2, dx = n > 1 ? (w - L - 2 * pad) / (n - 1) : 1, X = (i) => x0 + dx * i;
+  cv._fin = { n, x0, dx };
+  const short = (v) => (Math.abs(v) >= 1e6 ? num(v / 1e6, step < 1e6 ? 1 : 0) + " M" : Math.abs(v) >= 1e3 ? num(v / 1e3) + " mil" : num(v));
+  // grilla con el eje en pesos y los meses abajo
+  c.font = "500 12px Geist, sans-serif"; c.lineWidth = 1; c.textAlign = "right";
+  for (let v = lo; v <= hi + step / 2; v += step) {
+    const y = Math.round(Y(v)) + 0.5;
+    c.strokeStyle = Math.abs(v) < step / 2 ? "rgba(255,255,255,.16)" : "rgba(255,255,255,.055)";
+    c.beginPath(); c.moveTo(L, y); c.lineTo(w, y); c.stroke();
+    c.fillStyle = "#737373"; c.fillText(short(v), L - 8, y + 4);
+  }
+  c.textAlign = "center";
   ms.forEach((m, i) => {
-    const x = slot * i + slot / 2;
-    c.fillStyle = "#45e07a"; c.fillRect(x - bw - 2, Y(m.income), bw, Y(0) - Y(m.income));
-    c.fillStyle = "#ff7b70"; c.fillRect(x + 2, Y(m.expenses), bw, Y(0) - Y(m.expenses));
-    c.fillStyle = "#d2cbb9";
-    c.fillText(new Date(m.month + "-15T12:00").toLocaleDateString("es-AR", { month: "short" }).replace(".", ""), x, h - 4);
+    c.fillStyle = i === sel ? "#fafafa" : "#737373";
+    c.fillText(new Date(m.month + "-15T12:00").toLocaleDateString("es-AR", { month: "short" }).replace(".", ""), X(i), h - 7);
   });
-  c.beginPath();
-  bals.forEach((b, i) => { const x = slot * i + slot / 2; i ? c.lineTo(x, Y(b)) : c.moveTo(x, Y(b)); });
-  c.strokeStyle = "#ffd21f"; c.lineWidth = 2.5; c.lineJoin = "round"; c.stroke();
-  bals.forEach((b, i) => { c.fillStyle = "#ffd21f"; c.beginPath(); c.arc(slot * i + slot / 2, Y(b), 3.5, 0, 6.2832); c.fill(); });
+  const S = [
+    { y: ms.map((m) => m.income), color: POS, rgb: "52,211,153", fill: 0.26, label: "Ingresos" },
+    { y: ms.map((m) => m.expenses), color: NEG, rgb: "248,113,113", fill: 0.16, label: "Gastos" },
+    { y: bals, color: "#58b4f5", rgb: "88,180,245", fill: 0, label: d.balLabel || "Saldo" },
+  ];
+  const y0 = Y(Math.max(lo, 0));
+  S.forEach((s) => {
+    const P = s.y.map((v, i) => [X(i), Y(v)]);
+    if (s.fill && n > 1) {
+      c.beginPath(); smoothPath(c, P); c.lineTo(X(n - 1), y0); c.lineTo(X(0), y0); c.closePath();
+      const g = c.createLinearGradient(0, top, 0, y0);
+      g.addColorStop(0, "rgba(" + s.rgb + "," + s.fill + ")"); g.addColorStop(1, "rgba(" + s.rgb + ",0)");
+      c.fillStyle = g; c.fill();
+    }
+    c.beginPath(); smoothPath(c, P);
+    c.strokeStyle = s.color; c.lineWidth = 2.5; c.lineJoin = c.lineCap = "round";
+    c.shadowColor = "rgba(" + s.rgb + ",.55)"; c.shadowBlur = 10;
+    c.stroke();
+    c.shadowBlur = 0;
+  });
+  const dot = (x, y, col, r) => { c.fillStyle = col; c.strokeStyle = "#141416"; c.lineWidth = 2; c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill(); c.stroke(); };
+  if (sel == null) { // sin tocar: marca el último mes
+    S.forEach((s) => dot(X(n - 1), Y(s.y[n - 1]), s.color, 4.5));
+    return;
+  }
+  // mes tocado: guía, puntos y un cuadro con sus números
+  const sx = Math.round(X(sel)) + 0.5;
+  c.strokeStyle = "rgba(255,255,255,.25)"; c.lineWidth = 1;
+  c.beginPath(); c.moveTo(sx, top); c.lineTo(sx, bottom); c.stroke();
+  S.forEach((s) => dot(X(sel), Y(s.y[sel]), s.color, 5.5));
+  const bw = 190, bh = 98;
+  let bx = X(sel) + 14;
+  if (bx + bw > w) bx = X(sel) - 14 - bw;
+  roundBox(c, bx, top, bw, bh, 10);
+  c.fillStyle = "rgba(20,20,22,.96)"; c.fill();
+  c.strokeStyle = "rgba(255,255,255,.1)"; c.lineWidth = 1; c.stroke();
+  c.textAlign = "left"; c.font = "600 14px Geist, sans-serif"; c.fillStyle = "#fafafa";
+  const t = new Date(ms[sel].month + "-15T12:00").toLocaleDateString("es-AR", { month: "long", year: "numeric" });
+  c.fillText(t.charAt(0).toUpperCase() + t.slice(1), bx + 14, top + 24);
+  S.forEach((s, k) => {
+    const y = top + 48 + k * 20;
+    c.fillStyle = s.color; c.beginPath(); c.arc(bx + 18, y - 4, 4, 0, 6.2832); c.fill();
+    c.font = "400 13px Geist, sans-serif"; c.fillStyle = "#a3a3a3"; c.textAlign = "left"; c.fillText(s.label, bx + 30, y);
+    c.font = "600 13px Geist, sans-serif"; c.fillStyle = "#fafafa"; c.textAlign = "right"; c.fillText(moneyShort(s.y[sel], cur), bx + bw - 14, y);
+  });
 }
+// tocar o arrastrar sobre el flujo muestra los números de ese mes; al soltar, se va
+const finIndex = (e) => { const g = e.currentTarget._fin; return g ? Math.max(0, Math.min(g.n - 1, Math.round((e.offsetX - g.x0) / g.dx))) : null; };
+["pointerdown", "pointermove"].forEach((ev) => $("#fin-chart").addEventListener(ev, (e) => drawFinance(e.currentTarget, fin, finIndex(e))));
+["pointerup", "pointerleave", "pointercancel"].forEach((ev) => $("#fin-chart").addEventListener(ev, (e) => drawFinance(e.currentTarget)));
 
 // ---------- Arranque (al final: todo lo de arriba ya está definido) ----------
 // Datos de muestra para revisar el diseño (?demo=1); nunca se usan con la PC real.
@@ -1102,8 +1484,21 @@ if (qs.get("demo")) {
     render["race.cars"]([[0.12, 0, 0], [0.31, 0, 0], [0.33, 0, 0], [0.35, 1, 0], [0.37, 0, 0], [0.4, 0, 1], [0.7, 0, 0]]);
   }
   if (qs.get("demo") === "crypto") { show("inversiones"); render.investments({ configured: true, refreshable: true, fx: { currency: "ARS", rate: 1750 }, total: 3966, invested: 5000, ch24: -367, ch24Pct: -8.5, ts: t - 120, assets: [
-    { symbol: "BTC", qty: 0.03, value: 1581, price: 52713, ch24: -11.7, alloc: 39.9 }, { symbol: "SOL", qty: 15, value: 962, price: 64.13, ch24: -11.4, alloc: 24.2 },
-    { symbol: "ETH", qty: 0.5, value: 758, price: 1516.9, ch24: 2.3, alloc: 19.1 }, { symbol: "LINK", qty: 80, value: 665, price: 8.31, ch24: -7.1, alloc: 16.8 }] }); }
+    { symbol: "BTC", qty: 0.03, value: 1581, price: 52713, ch24: -11.7, alloc: 39.9, pnl: -419, pnlPct: -21, invested: 2000, ch7: -9.2, ch30: -18.4 },
+    { symbol: "SOL", qty: 15, value: 962, price: 64.13, ch24: -11.4, alloc: 24.2, pnl: -238, pnlPct: -19.8, invested: 1200, ch7: -12.1, ch30: -25 },
+    { symbol: "ETH", qty: 0.5, value: 758, price: 1516.9, ch24: 2.3, alloc: 19.1, pnl: -242, pnlPct: -24.2, invested: 1000, ch7: 1.4, ch30: -15.3 },
+    { symbol: "LINK", qty: 80, value: 665, price: 8.31, ch24: -7.1, alloc: 16.8, pnl: -135, pnlPct: -16.9, invested: 800, ch7: -4, ch30: -11 }],
+    history: (() => { // inventada: [fecha, valor, invertido, BTC, ETH, % del día sin aportes]
+      const h = [];
+      for (let i = 0; i < 200; i++) {
+        const v = Math.round(4000 + 900 * Math.sin(i / 14) - i * 4), iv = Math.round(3800 + i * 10), prev = h[i - 1];
+        h.push([new Date(Date.now() - (199 - i) * 864e5).toISOString().slice(0, 10), v, iv, Math.round(60000 + 8000 * Math.sin(i / 20) - i * 30),
+          Math.round(2000 + 300 * Math.sin(i / 17) - i * 2), prev ? ((v - (iv - prev[2])) / prev[1] - 1) * 100 : null]);
+      }
+      return h;
+    })(),
+    dca: { invested: 1500, value: 1380, btcOnly: 1350, diffUSD: 30, diffPct: 2.2, weeks: 30, activations: 30, avgWeekly: 50, lastDate: new Date(Date.now() - 3 * 864e5).toISOString(),
+      plan: { name: "Semanal", amount: 50, next: new Date(Date.now() + 4 * 864e5).toISOString(), allocations: [{ symbol: "BTC", pct: 50 }, { symbol: "ETH", pct: 25 }, { symbol: "SOL", pct: 15 }, { symbol: "LINK", pct: 10 }] } } }); }
   if (qs.get("demo") === "deploys") { show("deploys"); render.deploys({
     runs: [{ repo: "tienda", workflow: "Deploy", branch: "main", status: "completed", conclusion: "success", ts: t - 300 },
       { repo: "api", workflow: "CI", branch: "main", status: "completed", conclusion: "failure", ts: t - 4000 },
@@ -1111,7 +1506,12 @@ if (qs.get("demo")) {
     servers: [{ name: "Mi web", host: "example.com", up: true, ms: 120, ts: t - 20 }] }); }
   render.weather({ temp: 24, text: "Parcialmente nublado", code: 2, day: true, max: 27, min: 15, rain: 10 });
   if (qs.get("demo") === "finance") { show("finanzas"); render.finance({ configured: true, currency: "ARS", period: "2026-12", ts: t - 60, opening: 250000,
-    projects: [{ name: "Tienda online", month: { income: 820000, fixed: 210000, variable: 95000 }, year: { income: 7900000, fixed: 2400000, variable: 980000 } },
+    projects: [{ name: "Tienda online", month: { income: 820000, fixed: 210000, variable: 95000, lines: [{ type: "income", name: "Ventas web", amount: 640000 },
+        { type: "income", name: "Ventas mayoristas", amount: 180000 }, { type: "fixed", name: "Hosting", amount: 150000 }, { type: "fixed", name: "Dominio", amount: 60000 },
+        { type: "variable", name: "Comisiones de pago", amount: 55000 }, { type: "variable", name: "Publicidad", amount: 40000 }] },
+      year: { income: 7900000, fixed: 2400000, variable: 980000 },
+        months: [["2026-07", 610000, 330000], ["2026-08", 700000, 290000], ["2026-09", 560000, 410000], ["2026-10", 760000, 300000],
+          ["2026-11", 790000, 320000], ["2026-12", 820000, 305000]].map(([month, income, expenses]) => ({ month, income, expenses })) },
       { name: "App de turnos", month: { income: 410000, fixed: 120000, variable: 30000 }, year: { income: 3600000, fixed: 1300000, variable: 290000 } },
       { name: "Consultoría", month: { income: 300000, fixed: 0, variable: 45000 }, year: { income: 2950000, fixed: 0, variable: 410000 } },
       { name: "Blog", month: null, year: { income: 60000, fixed: 48000, variable: 0 } }],

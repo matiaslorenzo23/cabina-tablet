@@ -13,10 +13,14 @@ Dos formas de conectarlo en config.json (ver README):
 
    {"total": 4000, "invested": 5000,
     "assets": [{"symbol": "BTC", "qty": 0.03, "value": 1580, "price": 52700, "ch24": -1.2,
-                "pnlPct": -20, "pnl": -400, "alloc": 39.5}],
-    "history": [["2026-08-01", 3500, 4200], ...],             (opcional: fecha, valor, invertido)
+                "pnlPct": -20, "pnl": -400, "alloc": 39.5,
+                "invested": 1980, "breakEven": 66000, "ch7": -3.1, "ch30": 8.4}],  (estos 4, opcionales: detalle del activo)
+    "history": [["2026-08-01", 3500, 4200, 60000, 2500, -1.2], ...],
+               (opcional: fecha, valor, invertido; y para la pestaña Rendimiento, precio de BTC, de ETH y
+                el % del día sin contar aportes. Mandá toda la historia: los rangos 1S…Todo se cortan acá)
     "fx": {"currency": "ARS", "rate": 1750},                   (opcional: muestra el total en esa moneda)
     "dca": {"invested": 1500, "value": 1400, "activations": 15, "weeks": 15, "diffPct": 1.5, "diffUSD": 20,
+            "btcOnly": 1380, "avgWeekly": 50, "lastDate": "2026-12-03T15:00:00Z",       (opcionales: detalle del DCA)
             "plan": {"amount": 50, "next": "2026-12-10T15:00:00Z", "allocations": [{"symbol": "BTC", "pct": 60}]}}}
                                                                (opcional: compras periódicas)
 """

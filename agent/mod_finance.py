@@ -5,8 +5,10 @@ En config.json, un comando (tu app, tu planilla exportada, tu sistema contable) 
 
   {"currency": "ARS", "period": "2026-12",
    "projects": [{"name": "Mi proyecto",
-                 "month": {"income": 150000, "fixed": 30000, "variable": 10000},     (o null si no tuvo movimientos)
-                 "year":  {"income": 900000, "fixed": 200000, "variable": 60000}}],
+                 "month": {"income": 150000, "fixed": 30000, "variable": 10000,      (o null si no tuvo movimientos)
+                           "lines": [{"type": "fixed", "name": "Hosting", "amount": 30000}, ...]},  (opcional: conceptos)
+                 "year":  {"income": 900000, "fixed": 200000, "variable": 60000},
+                 "months": [{"month": "2026-07", "income": 50000, "expenses": 20000}, ...]}],  (opcional: su flujo, para el detalle)
    "months": [{"month": "2026-07", "income": 120000, "expenses": 80000}, ...],      (flujo de fondos, de más viejo a más nuevo)
    "opening": 0}                                                                    (saldo antes del primer mes)
 """
