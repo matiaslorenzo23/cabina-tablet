@@ -31,18 +31,33 @@ if (-not (Test-Path $apk)) {
 }
 
 Write-Host "4/4  Arranque con Windows"
-$vbs = Join-Path ([Environment]::GetFolderPath('Startup')) 'Cabina.vbs'
+$vbs = Join-Path $env:LOCALAPPDATA 'cabina\Cabina.vbs'
 @"
-' Cabina: arranca el agente de la tablet con Windows, sin ventana.
+' Cabina: arranca el agente de la tablet con Windows, sin ventana, y lo vuelve a abrir si se cierra.
+' Si ya hay uno corriendo (por ejemplo, lo abrio el instalador), solo vigila. Si falla al arrancar, reintenta cada 15 s.
 Set sh = CreateObject("WScript.Shell")
+Set wmi = GetObject("winmgmts:")
 sh.CurrentDirectory = "$repo\agent"
-sh.Run """$py"" ""$repo\agent\cabina.py""", 0, False
+Do
+    If wmi.ExecQuery("SELECT ProcessId FROM Win32_Process WHERE Name LIKE 'python%' AND CommandLine LIKE '%cabina.py%'").Count = 0 Then
+        sh.Run """$py"" ""$repo\agent\cabina.py""", 0, True
+    End If
+    WScript.Sleep 15000
+Loop
 "@ | Set-Content $vbs -Encoding ASCII
+# Tarea al iniciar sesión: arranca enseguida (la carpeta Inicio de Windows lo demora minutos) y sin límite de tiempo
+$accion = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "`"$vbs`""
+$cuando = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+$ajustes = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName 'Cabina' -Action $accion -Trigger $cuando -Settings $ajustes -Force | Out-Null
+Remove-Item (Join-Path ([Environment]::GetFolderPath('Startup')) 'Cabina.vbs') -ErrorAction SilentlyContinue  # instalaciones anteriores
 
 if ($ClaudeHooks) { & $py (Join-Path $repo "agent\setup_hooks.py") }
 
 $running = Get-NetTCPConnection -LocalPort 47800 -State Listen -ErrorAction SilentlyContinue
 if ($running) { Stop-Process -Id $running.OwningProcess -Force; Start-Sleep 2 }
+# el vigilante anterior (si quedó uno) se cierra: el nuevo abre el agente
+Get-CimInstance Win32_Process -Filter "Name='wscript.exe'" | Where-Object { $_.CommandLine -like '*Cabina.vbs*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Start-Process wscript.exe -ArgumentList "`"$vbs`""
 
 $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -in 'Dhcp', 'Manual' -and $_.IPAddress -notlike '169.*' } | Select-Object -First 1).IPAddress
