@@ -1,7 +1,7 @@
 {
   "_léeme": "Copiá a %LOCALAPPDATA%\\cabina\\config.json solo las secciones que quieras usar y reiniciá el agente. Todo es opcional: lo que no configures no se muestra.",
 
-  "weather": { "lat": -34.6037, "lon": -58.3816 },
+  "weather": { "lat": -34.6037, "lon": -58.3816, "week": { "name": "Casa", "lat": -34.6037, "lon": -58.3816 } },
 
   "weather_con_tu_estacion": {
     "url": "https://tu-estacion.example.com/api/datos",
@@ -9,6 +9,10 @@
       "temp": "actual.temp", "text": "cielo.estado", "icon": "cielo.clase",
       "max": "pronostico.dias.0.tmax", "min": "pronostico.dias.0.tmin", "rain": "pronostico.dias.0.prob",
       "sunrise": "pronostico.dias.0.amanecer", "sunset": "pronostico.dias.0.atardecer"
+    },
+    "week": {
+      "name": "Casa", "url": "https://tu-estacion.example.com/api/datos?lugar=casa", "days": "pronostico.dias",
+      "fields": { "date": "dia", "text": "tipo", "icon": "codigo", "max": "tmax", "min": "tmin", "rain": "prob", "mm": "lluvia" }
     }
   },
 

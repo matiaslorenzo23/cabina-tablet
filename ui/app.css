@@ -539,6 +539,12 @@ nav button.on,nav button.on:active{background:var(--ink);color:var(--signal)}
 .dt-er li>span:nth-child(n+2){text-align:right;white-space:nowrap}
 .dt-er .sec{margin-top:8px;min-height:28px;font-size:12px;font-weight:500;text-transform:uppercase;letter-spacing:.06em;color:#737373}
 .dt-er .sec:first-child{margin-top:0}
+.dt-er.wk li{grid-template-columns:36px 150px 1fr 120px 140px;min-height:50px;border-bottom:1px solid rgba(255,255,255,.05)}
+.dt-er.wk svg{display:block;width:34px;height:34px;overflow:visible}
+.dt-er.wk li>span:nth-child(-n+3){text-align:left}
+.dt-er.wk li>span:nth-child(3){color:#a3a3a3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dt-kpis .pl-v.txt{font-size:22px;white-space:normal;line-height:1.1}
+#wx{cursor:pointer}
 .dt-er .ln span:first-child{padding-left:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dt-er .ln span:nth-child(3),.dt-er .tot span:nth-child(3){color:#737373;font-size:14px}
 .dt-er .tot{border-top:1px solid rgba(255,255,255,.08);font-weight:600;color:#fafafa}

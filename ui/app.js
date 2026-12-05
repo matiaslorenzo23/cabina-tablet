@@ -483,15 +483,22 @@ function wxKind(c) {
   if ((c >= 71 && c <= 77) || c === 85 || c === 86) return "snow";
   return "rain";
 }
-render.weather = (d) => {
-  $("#wx").hidden = false;
+function wxSvg(d, day) {
   const kind = d.code != null ? wxKind(d.code) : WX_WORDS[String(d.icon || "").toLowerCase()];
-  $("#wx-ico").innerHTML = kind ? '<svg viewBox="-4 -4 32 32" overflow="visible">' + WX_ICONS[kind](d.day !== false) + "</svg>" : "";
+  return kind ? '<svg viewBox="-4 -4 32 32" overflow="visible">' + WX_ICONS[kind](day !== false) + "</svg>" : "";
+}
+let wx = null;
+render.weather = (d) => {
+  wx = d;
+  $("#wx").hidden = false;
+  $("#wx-ico").innerHTML = wxSvg(d, d.day);
   $("#wx-t").textContent = d.temp != null ? d.temp + "°" : "";
   $("#wx-d").textContent = d.text;
   $("#wx-r").textContent = [d.max != null && "Máx " + d.max + "°", d.min != null && "Mín " + d.min + "°",
     d.rain != null && "Lluvia " + d.rain + " %"].filter(Boolean).join(" · ");
+  if (dt && dt.kind === "wx") paintDetail();
 };
+$("#wx").onclick = () => { if (wx && wx.week) openDetail("wx"); };
 
 // ---------- Volumen ----------
 // Mientras movés una barra, lo que llega de la PC no la pisa por 1,5 s.
@@ -916,7 +923,23 @@ function paintDetail() {
   if (!dt) return;
   $("#dt-alloc").hidden = dt.kind !== "dca";
   dtKpis([]); dtTable("", []); dtChart(null);
-  ({ fin: paintFin, chart: paintChart, asset: paintAsset, dca: paintDca })[dt.kind]();
+  ({ fin: paintFin, chart: paintChart, asset: paintAsset, dca: paintDca, wx: paintWx })[dt.kind]();
+}
+// Clima: solo hoy y los 7 días que siguen.
+function paintWx() {
+  const w = wx && wx.week, days = (w && w.days) || [];
+  if (!days.length) return closeDetail();
+  const hoy = days[0], deg = (x) => (x != null ? x + "°" : "–");
+  dtHead(w.name ? "Clima · " + w.name : "Clima", "", []);
+  dtKpis([["Hoy", hoy.text || "–", "", "txt"], ["Máxima", deg(hoy.max)], ["Mínima", deg(hoy.min)],
+    hoy.rain != null && ["Lluvia", hoy.rain + " %", hoy.mm ? hoy.mm + " mm" : ""]]);
+  const rest = days.slice(1, 8);
+  dtTable("wk", rest.map((x) => {
+    const name = x.date ? new Date(x.date + "T12:00").toLocaleDateString("es-AR", { weekday: "long", day: "numeric" }) : "";
+    return ["", name.charAt(0).toUpperCase() + name.slice(1), x.text || "", deg(x.min) + " / " + deg(x.max),
+      x.rain != null ? x.rain + " %" + (x.mm ? " · " + x.mm + " mm" : "") : ""];
+  }));
+  $$("#dt-er li").forEach((li, i) => li.insertAdjacentHTML("afterbegin", wxSvg(rest[i], true)));
 }
 function dtHead(title, sub, tabs) { // tabs: [[clave, texto]]; si la elegida no está, queda la primera
   $("#dt-h").textContent = title;
@@ -1504,7 +1527,10 @@ if (qs.get("demo")) {
       { repo: "api", workflow: "CI", branch: "main", status: "completed", conclusion: "failure", ts: t - 4000 },
       { repo: "landing", workflow: "Build", branch: "dev", status: "in_progress", conclusion: null, ts: t - 30 }],
     servers: [{ name: "Mi web", host: "example.com", up: true, ms: 120, ts: t - 20 }] }); }
-  render.weather({ temp: 24, text: "Parcialmente nublado", code: 2, day: true, max: 27, min: 15, rain: 10 });
+  const wk = [[2, 27, 15, 10, 0], [81, 25, 14, 90, 8], [95, 23, 14, 80, 30], [3, 21, 12, 20, 0], [0, 24, 11, 0, 0], [1, 26, 13, 5, 0], [61, 20, 12, 70, 4], [2, 22, 11, 15, 0]];
+  render.weather({ temp: 24, text: "Parcialmente nublado", code: 2, day: true, max: 27, min: 15, rain: 10, week: { name: "Casa",
+    days: wk.map(([code, max, min, rain, mm], i) => ({ date: new Date(t * 1000 + i * 864e5).toISOString().slice(0, 10), code, text: { 0: "Despejado", 1: "Casi despejado", 2: "Parcialmente nublado", 3: "Nublado", 61: "Lluvia", 81: "Chaparrones", 95: "Tormenta" }[code], max, min, rain, mm })) } });
+  if (qs.get("demo") === "wx") openDetail("wx");
   if (qs.get("demo") === "finance") { show("finanzas"); render.finance({ configured: true, currency: "ARS", period: "2026-12", ts: t - 60, opening: 250000,
     projects: [{ name: "Tienda online", month: { income: 820000, fixed: 210000, variable: 95000, lines: [{ type: "income", name: "Ventas web", amount: 640000 },
         { type: "income", name: "Ventas mayoristas", amount: 180000 }, { type: "fixed", name: "Hosting", amount: 150000 }, { type: "fixed", name: "Dominio", amount: 60000 },

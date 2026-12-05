@@ -6,6 +6,11 @@ Dos formas en config.json (sin esa sección, el clima no se muestra):
      "fields" dice dónde está cada dato en el JSON, con puntos: "actual.temp", "dias.0.tmax".
      Claves: temp, text, icon (código WMO o palabra: despejado/parcial/nublado/lluvia/tormenta/nieve/niebla),
              max, min, rain (% de lluvia), sunrise y sunset ("HH:MM", para la luna de noche).
+
+Opcional, "week" dentro de "weather": al tocar el clima se abre una ventana con hoy y los 7 días que siguen.
+  "week": {"name": "Casa", "lat": -34.60, "lon": -58.38}                          de Open-Meteo
+  "week": {"name": "Casa", "url": "...", "days": "pronostico.dias", "fields": {...}}  tu fuente: "days" es la
+     lista de días y "fields" dice dónde está cada dato dentro de un día: date, text, icon, max, min, rain, mm.
 """
 import asyncio
 import time
@@ -53,13 +58,45 @@ async def from_url(http, place):
             "day": day, "max": _num(get("max")), "min": _num(get("min")), "rain": _num(get("rain"))}
 
 
+def _day(x):
+    icon = x.get("icon")
+    return {"date": x.get("date"), "text": x.get("text") or (describe(icon) if isinstance(icon, int) else ""),
+            "code": icon if isinstance(icon, int) else None, "icon": icon if isinstance(icon, str) else None,
+            "max": _num(x.get("max")), "min": _num(x.get("min")), "rain": _num(x.get("rain")), "mm": _num(x.get("mm"))}
+
+
+async def week(http, place):
+    """Hoy y los 7 días que siguen, para la ventana que se abre al tocar el clima."""
+    if place.get("url"):
+        async with http.get(place["url"]) as r:
+            d = await r.json(content_type=None)
+        f = place.get("fields") or {}
+        rows = [{k: pick(x, p) for k, p in f.items()} for x in pick(d, place.get("days", "")) or []]
+    else:
+        params = {"latitude": place["lat"], "longitude": place["lon"], "timezone": "auto", "forecast_days": 8,
+                  "daily": "weather_code,temperature_2m_max,temperature_2m_min,"
+                           "precipitation_probability_max,precipitation_sum"}
+        async with http.get(URL, params=params) as r:
+            d = (await r.json())["daily"]
+        rows = [dict(zip(("date", "icon", "max", "min", "rain", "mm"), v)) for v in zip(
+            d["time"], d["weather_code"], d["temperature_2m_max"], d["temperature_2m_min"],
+            d["precipitation_probability_max"], d["precipitation_sum"])]
+    return {"name": place.get("name", ""), "days": [_day(x) for x in rows[:8]]}
+
+
 async def run(hub, cfg):
+    last_week = None
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as http:
         while True:
             place = cfg.get("weather")
+            if place and place.get("week"):
+                try:
+                    last_week = await week(http, place["week"])
+                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, KeyError, TypeError) as e:
+                    print("clima de la semana:", repr(e), flush=True)
             if place and place.get("url"):
                 try:
-                    hub.publish("weather", await from_url(http, place))
+                    hub.publish("weather", dict(await from_url(http, place), week=last_week))
                 except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as e:
                     print("clima:", repr(e), flush=True)
             elif place and "lat" in place and "lon" in place:
@@ -78,7 +115,7 @@ async def run(hub, cfg):
                         "text": describe(c["weather_code"]), "wind": round(c["wind_speed_10m"]),
                         "code": c["weather_code"], "day": bool(c.get("is_day", 1)),
                         "max": round(day["temperature_2m_max"][0]), "min": round(day["temperature_2m_min"][0]),
-                        "rain": day["precipitation_probability_max"][0],
+                        "rain": day["precipitation_probability_max"][0], "week": last_week,
                     })
                 except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, IndexError, TypeError):
                     pass  # sin red: queda el último dato
