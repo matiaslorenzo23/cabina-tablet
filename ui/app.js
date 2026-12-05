@@ -700,6 +700,7 @@ const usdPrice = (x) => "US$ " + x.toLocaleString("es-AR", { minimumFractionDigi
 let inv = null;
 render.investments = (d) => {
   inv = d;
+  if (fin) renderFinance(); // la fila Inversiones de Finanzas
   const rb = $("#c-refresh");
   rb.classList.toggle("busy", !!d.refreshing);
   $("span", rb).textContent = d.refreshing ? "Actualizando…" : "Actualizar";
@@ -1425,6 +1426,21 @@ function renderFinance() {
     }
     ol.appendChild(li);
   });
+  // Inversiones al final, como un proyecto más: largo plazo, no suma al resultado (los datos de la pestaña Inversiones)
+  if (inv && inv.total != null) {
+    const li = finRow(), [a, val, put, res] = li.children, g = inv.total - (inv.invested || 0), plan = inv.dca && inv.dca.plan;
+    $(".fz-n", a).textContent = "Inversiones";
+    $("small", a).textContent = plan ? "Plan " + usd(plan.amount) + "/semana" : "Largo plazo · no suma";
+    val.innerHTML = usd(inv.total) + "<small>vale hoy</small>";
+    put.innerHTML = inv.invested ? usd(inv.invested) + "<small>puesto</small>" : "—";
+    if (inv.invested) {
+      $("b", res).textContent = (g >= 0 ? "+" : "−") + usd(Math.abs(g));
+      $("b", res).className = tone(g);
+      $("small", res).textContent = signed((g / inv.invested) * 100);
+    }
+    li.onclick = () => show("inversiones");
+    ol.appendChild(li);
+  }
   // resumen del período: resultado, cobros, gastos y cuánto de lo cobrado se fue en gastos
   const res = ti - tg, gp = ti ? Math.min(100, (tg / ti) * 100) : tg ? 100 : 0;
   $("#fz-label").textContent = finPeriod === "month" ? "Resultado del mes" : "Resultado del año";
