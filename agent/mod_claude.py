@@ -37,8 +37,8 @@ class Session:
         self.path, self.offset = path, 0
         self.title = self.first_prompt = self.cwd = None
         self.state, self.last, self.ts = "esperando", "", 0.0
-        self.uses = {}  # id de herramienta -> resumen (para saber qué permiso se respondió)
-        self.results = deque(maxlen=20)  # (cuándo, resumen) de cada herramienta que terminó
+        self.uses = {}  # id de herramienta -> (nombre, entrada) (para saber qué permiso se respondió)
+        self.results = deque(maxlen=20)  # (cuándo, (nombre, entrada)) de cada herramienta que terminó
         self.msgs = deque(maxlen=40)
 
     def feed(self):
@@ -75,7 +75,8 @@ class Session:
         if t == "user":
             for x in c if isinstance(c, list) else []:
                 if isinstance(x, dict) and x.get("type") == "tool_result":  # esa herramienta ya se respondió
-                    self.results.append((time.time(), self.uses.pop(x.get("tool_use_id"), None)))
+                    # con la hora del transcript, no la de lectura: un resultado viejo leído tarde no es "nuevo"
+                    self.results.append((self.ts, self.uses.pop(x.get("tool_use_id"), None)))
             text = c if isinstance(c, str) else " ".join(
                 x.get("text", "") for x in (c or []) if isinstance(x, dict) and x.get("type") == "text")
             if text.strip() and not text.lstrip().startswith("<"):
@@ -88,7 +89,7 @@ class Session:
                 self.last = x["text"]
                 self.msgs.append({"who": "claude", "text": x["text"][:600]})
             elif x.get("type") == "tool_use":
-                self.uses[x.get("id")] = tool_summary(x.get("name"), x.get("input") or {})
+                self.uses[x.get("id")] = (x.get("name"), x.get("input") or {})
                 self.msgs.append({"who": "tool", "text": tool_summary(x.get("name"), x.get("input") or {})})
         self.state = "esperando" if m.get("stop_reason") == "end_turn" else "trabajando"
 
@@ -111,6 +112,15 @@ def tool_summary(name, inp):
     if "file_path" in inp:
         return f"{name} · {Path(str(inp['file_path'])).name}"
     return str(name)
+
+
+def answered_at_pc(p, s):
+    """Esta misma herramienta ya terminó: lo respondiste en la PC. Se compara nombre y entrada completa
+    (el hook puede traer claves de más): con solo el resumen, en dos Edit seguidos al mismo archivo el
+    resultado del primero cerraba el permiso del segundo, que desaparecía de la tablet."""
+    name, inp = p["body"].get("tool_name"), p["body"].get("tool_input") or {}
+    return any(t > p["t"] and used and used[0] == name and all(inp.get(k) == v for k, v in used[1].items())
+               for t, used in s.results)
 
 
 def idle_secs():
@@ -205,8 +215,8 @@ async def run(h):
         # si lo respondiste en la PC, el cartel de la tablet se cierra solo
         for p in list(pending.values()):
             s = next((s for s in sessions.values() if s.path.stem == p["info"]["session"]), None)
-            done = s and any(t > p["t"] and summ == p["info"]["detail"] for t, summ in s.results)
-            if done and not p["fut"].done():
+            if s and answered_at_pc(p, s) and not p["fut"].done():
+                p["why"] = "respondido en la PC"
                 p["fut"].set_result(None)
         publish()
         await asyncio.sleep(1)
@@ -220,6 +230,7 @@ async def command(action, args):
     elif action == "decide":
         p = pending.get(args.get("id"))
         if p and not p["fut"].done():
+            p["why"] = "tablet: " + str(args.get("choice"))
             p["fut"].set_result(_decision(p, args))
     elif action in ("send", "release"):
         sid, text = args.get("id"), (args.get("text") or "").strip()[:4000]
@@ -300,13 +311,13 @@ async def hook_permission(request):
             "tool": tool, "detail": tool_summary(tool, inp), "ts": round(time.time()),
             "choices": _choices(tool, inp, body.get("permission_suggestions"))}
     lejos = away() or bool(body.get("_test"))  # "_test": prueba desde esta PC (endpoint solo local)
-    print(time.strftime("%H:%M:%S"), "permiso:", info["project"], info["detail"][:70],
+    print(time.strftime("%H:%M:%S"), "permiso:", info["id"], info["project"], info["detail"][:70],
           "| tablets:", len(hub.remote), "| lejos:", lejos, flush=True)
     if not hub.remote:
         return web.json_response({"decision": None})
     info["wait"] = WAIT_AWAY if lejos else WAIT_HERE
     fut = asyncio.get_running_loop().create_future()
-    pending[info["id"]] = {"info": info, "fut": fut, "t": time.time(), "body": body}
+    p = pending[info["id"]] = {"info": info, "fut": fut, "t": time.time(), "body": body, "why": "sin respuesta"}
     publish_alerts()
     try:
         decision = await asyncio.wait_for(fut, info["wait"])
@@ -315,7 +326,7 @@ async def hook_permission(request):
     finally:
         pending.pop(info["id"], None)
         publish_alerts()
-    print(time.strftime("%H:%M:%S"), "permiso respondido:", decision, flush=True)
+    print(time.strftime("%H:%M:%S"), "permiso respondido:", info["id"], p["why"], decision, flush=True)
     return web.json_response({"decision": decision})
 
 
