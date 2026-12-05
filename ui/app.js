@@ -1396,18 +1396,37 @@ function finRow() {
   li.innerHTML = '<div><div class="fz-n"></div><small></small></div><span></span><span></span><div><b></b><small></small></div>';
   return li;
 }
+// la fila Inversiones de Finanzas: largo plazo, con los datos de la pestaña Inversiones
+function invRow() {
+  const li = finRow(), [a, val, put, res] = li.children, g = inv.total - (inv.invested || 0), plan = inv.dca && inv.dca.plan;
+  $(".fz-n", a).textContent = "Inversiones";
+  $("small", a).textContent = plan ? "Plan " + usd(plan.amount) + "/semana" : "Largo plazo · no suma";
+  val.innerHTML = usd(inv.total) + "<small>vale hoy</small>";
+  put.innerHTML = inv.invested ? usd(inv.invested) + "<small>puesto</small>" : "—";
+  if (inv.invested) {
+    $("b", res).textContent = (g >= 0 ? "+" : "−") + usd(Math.abs(g));
+    $("b", res).className = tone(g);
+    $("small", res).textContent = signed((g / inv.invested) * 100);
+  }
+  li.onclick = () => show("inversiones");
+  return li;
+}
 function renderFinance() {
   const d = fin;
   if (!d) return;
   if (d.configured === false) { $("#fin-upd").textContent = "Conectá tus finanzas en config.json (ver README)"; return; }
   if (!d.projects) { $("#fin-upd").textContent = d.error ? "La fuente no respondió" : ""; return; }
   const cur = d.currency;
-  const rows = d.projects.map((p) => ({ name: p.name, raw: p[finPeriod], t: tot(p[finPeriod]) }))
-    .sort((a, b) => (b.t ? b.t.inc - b.t.exp : -Infinity) - (a.t ? a.t.inc - a.t.exp : -Infinity));
+  const rows = d.projects.map((p) => { const t = tot(p[finPeriod]); return { name: p.name, raw: p[finPeriod], t, k: t ? t.inc - t.exp : null }; });
+  // Inversiones, como un proyecto más: su ganancia pasada a pesos solo para ordenarla; no suma al resultado
+  if (inv && inv.total != null) rows.push({ inv: true, k: inv.invested ? (inv.total - inv.invested) * (inv.fx ? inv.fx.rate : 1) : null });
+  // de mayor a menor resultado; los que no tienen nada, al final
+  rows.sort((a, b) => (a.k === null) - (b.k === null) || b.k - a.k);
   let ti = 0, tg = 0, tf = 0, tv = 0;
   const ol = $("#fin-rows");
   ol.textContent = "";
   rows.forEach((r) => {
+    if (r.inv) return ol.appendChild(invRow());
     const li = finRow(), [a, inc, exp, res] = li.children;
     $(".fz-n", a).textContent = r.name;
     li.onclick = () => openDetail("fin", r.name, finPeriod);
@@ -1426,21 +1445,6 @@ function renderFinance() {
     }
     ol.appendChild(li);
   });
-  // Inversiones al final, como un proyecto más: largo plazo, no suma al resultado (los datos de la pestaña Inversiones)
-  if (inv && inv.total != null) {
-    const li = finRow(), [a, val, put, res] = li.children, g = inv.total - (inv.invested || 0), plan = inv.dca && inv.dca.plan;
-    $(".fz-n", a).textContent = "Inversiones";
-    $("small", a).textContent = plan ? "Plan " + usd(plan.amount) + "/semana" : "Largo plazo · no suma";
-    val.innerHTML = usd(inv.total) + "<small>vale hoy</small>";
-    put.innerHTML = inv.invested ? usd(inv.invested) + "<small>puesto</small>" : "—";
-    if (inv.invested) {
-      $("b", res).textContent = (g >= 0 ? "+" : "−") + usd(Math.abs(g));
-      $("b", res).className = tone(g);
-      $("small", res).textContent = signed((g / inv.invested) * 100);
-    }
-    li.onclick = () => show("inversiones");
-    ol.appendChild(li);
-  }
   // resumen del período: resultado, cobros, gastos y cuánto de lo cobrado se fue en gastos
   const res = ti - tg, gp = ti ? Math.min(100, (tg / ti) * 100) : tg ? 100 : 0;
   $("#fz-label").textContent = finPeriod === "month" ? "Resultado del mes" : "Resultado del año";
