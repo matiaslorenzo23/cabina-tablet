@@ -31,6 +31,8 @@
 
   "finance": { "command": "python mis_finanzas.py", "cwd": "C:/ruta/a/tu/programa" },
 
+  "analyst": { "command": "python mi_analista.py", "cwd": "C:/ruta/a/tu/programa" },
+
   "github": { "days": 60 },
 
   "servers": [

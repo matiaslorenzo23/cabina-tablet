@@ -13,6 +13,7 @@ from pathlib import Path
 
 from aiohttp import WSMsgType, web
 
+import mod_analyst
 import mod_claude
 import mod_deploys
 import mod_finance
@@ -205,11 +206,12 @@ async def main():
     hub.handlers["mixer"] = mod_mixer.command
     hub.handlers["investments"] = mod_investments.command
     hub.handlers["finance"] = mod_finance.command
+    hub.handlers["analyst"] = mod_analyst.command
     hub.handlers["spotify"] = mod_spotify.command
     print(f"Cabina escuchando en :{PORT}", flush=True)
     await asyncio.gather(mod_pc.run(hub), mod_music.run(hub), mod_claude.run(hub), ui_watch(),
                          mod_iracing.run(hub), mod_investments.run(hub, cfg), mod_deploys.run(hub, cfg),
-                         mod_weather.run(hub, cfg), mod_mixer.run(hub), mod_finance.run(hub, cfg))
+                         mod_weather.run(hub, cfg), mod_mixer.run(hub), mod_finance.run(hub, cfg), mod_analyst.run(hub, cfg))
 
 
 if __name__ == "__main__":

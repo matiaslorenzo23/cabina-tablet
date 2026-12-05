@@ -10,7 +10,7 @@ const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const ALWAYS = ["alerts", "_ui", "race.state"];
 const TOPICS = {
   inicio: ["pc", "music", "claude", "weather", "mixer", "yt"], claude: ["claude", "claude.conv"], musica: ["music", "mixer", "spotify", "yt"],
-  estrategia: ["race", "race.cars", "race.track"], carrera: [], inversiones: ["investments"], finanzas: ["finance"], deploys: ["deploys"],
+  estrategia: ["race", "race.cars", "race.track"], carrera: [], inversiones: ["investments", "analyst"], finanzas: ["finance"], deploys: ["deploys"],
 };
 const PERM_SECS = 110;
 let tab = "inicio", ws = null, offset = 0, fails = 0, uiVer = null, openId = null;
@@ -750,6 +750,8 @@ render.investments = (d) => {
   if (dt) paintDetail();
 };
 
+// alerta del DCA (la manda la fuente según sus reglas): comprar x1, comprar x2 o vender
+const DCA_SIG = { x1: ["Comprar x1", "s-x1"], x2: ["Comprar x2", "s-x2"], vender: ["Vender", "s-sell"] };
 function renderDca(d) {
   if (!d) return;
   $("#dca-inv").textContent = usd(d.invested);
@@ -763,8 +765,9 @@ function renderDca(d) {
   b.className = "pl-v num " + (d.diffPct >= 0 ? "up" : "down");
   bs.textContent = d.diffUSD == null ? "" : (d.diffUSD >= 0 ? "Diversificar sumó " : "Diversificar restó ") + usd(Math.abs(d.diffUSD));
   const p = d.plan;
-  $("#dca-sub").textContent = p ? usd(p.amount) + " por semana · próxima " +
-    new Date(p.next).toLocaleString("es-AR", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).replace(".", "") : "Sin plan activo";
+  const sg = DCA_SIG[d.signal], badge = $("#dca-sub");
+  badge.hidden = !sg;
+  if (sg) { badge.textContent = sg[0]; badge.className = "dca-sig " + sg[1]; }
   fillAlloc($("#dca-alloc"), p);
 }
 // reparto de cada compra; con "each" suma lo que va a cada activo por compra
@@ -1088,7 +1091,7 @@ function paintDca() {
   const d = inv && inv.dca;
   if (!d) return closeDetail();
   const p = d.plan, pnl = d.value - d.invested;
-  dtHead("DCA", p ? (p.name ? p.name + " · " : "") + usd(p.amount) + " por semana" : "Sin plan activo", []);
+  dtHead("DCA", DCA_SIG[d.signal] ? DCA_SIG[d.signal][0] : "", []);
   dtKpis([
     ["Aportado", usd(d.invested), d.activations + " compras · " + d.weeks + " semanas"],
     ["Vale hoy", usd(d.value)],
@@ -1096,7 +1099,6 @@ function paintDca() {
     d.diffPct != null && ["Contra solo BTC", signed(d.diffPct), d.btcOnly != null ? "Solo BTC valdría " + usd(d.btcOnly) : "", tone(d.diffPct)],
     d.avgWeekly != null && ["Promedio por semana", usd(d.avgWeekly)],
     d.lastDate && ["Última compra", dayLabel(d.lastDate)],
-    p && p.next && ["Próxima compra", dayLabel(p.next), new Date(p.next).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })],
   ]);
   fillAlloc($("#dt-alloc"), p, true);
   $("#dt-alloc").hidden = !p;
@@ -1266,25 +1268,106 @@ $("#say").onsubmit = (e) => { e.preventDefault(); sendSay(); };
 $("#say-done").onclick = () => cmd("claude", "release", { id: openId });
 
 window.onDictado = (text, err) => {
+  if (!$("#an").hidden) return anDictado(text, err); // con el chat del analista abierto, el dictado va ahí
   listening(false);
   if (!text) { if (err) toast(err === "sin-voz" ? "La tablet no tiene el dictado de Google instalado" : "No te escuché, probá de nuevo", false); return; }
   sayQ.value = (sayQ.value + " " + text).trim();
   paintSay();
 };
-$("#mic").onclick = () => {
-  if (sayQ.value.trim()) { sendSay(); return; }
-  if (window.Cabina && window.Cabina.dictar) { listening(true); window.Cabina.dictar(); return; }
-  if (window.Cabina) { toast("Actualizá Cabina para dictar: abrí el link del mail en la tablet", false); return; }
+function dictar() { // true si arrancó; el texto vuelve por window.onDictado
+  if (window.Cabina && window.Cabina.dictar) { window.Cabina.dictar(); return true; }
+  if (window.Cabina) { toast("Actualizá Cabina para dictar: abrí el link del mail en la tablet", false); return false; }
   const R = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!R) { toast("Este navegador no puede dictar", false); return; }
+  if (!R) { toast("Este navegador no puede dictar", false); return false; }
   const r = new R();
   r.lang = "es-AR";
   r.onresult = (e) => window.onDictado(e.results[0][0].transcript);
   r.onerror = () => window.onDictado(null, "error");
-  listening(true);
   r.start();
+  return true;
+}
+$("#mic").onclick = () => {
+  if (sayQ.value.trim()) { sendSay(); return; }
+  if (dictar()) listening(true);
 };
 updateSay();
+
+// ---------- Analista: chat con el agente de inversiones (botón debajo de Activos) ----------
+let an = null, anKey = "", anStick = false;
+const escHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+// Markdown mínimo y seguro (esta pantalla aprueba permisos de Claude Code): se escapa todo antes de armar
+// títulos, listas, tablas, negrita y código; los links quedan como texto.
+function md(src) {
+  const inl = (s) => escHtml(s.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+  const out = [];
+  let list = null, rows = null;
+  const closeList = () => { if (list) out.push("<ul>" + list.join("") + "</ul>"); list = null; };
+  const closeTable = () => { if (rows) out.push('<div class="an-tw"><table>' + rows.join("") + "</table></div>"); rows = null; };
+  String(src || "").split("\n").forEach((ln) => {
+    const t = ln.trim(), isRow = /^\|.*\|$/.test(t), li = !isRow && t.match(/^(?:[-*•]|\d+[.)])\s+(.*)/);
+    if (!isRow) closeTable();
+    if (!li) closeList();
+    if (isRow) {
+      if (/^\|[\s:|-]+\|$/.test(t)) return; // la línea que separa el encabezado
+      const tag = rows ? "td" : "th";
+      (rows = rows || []).push("<tr>" + t.slice(1, -1).split("|").map((c) => "<" + tag + ">" + inl(c.trim()) + "</" + tag + ">").join("") + "</tr>");
+    } else if (li) (list = list || []).push("<li>" + inl(li[1]) + "</li>");
+    else if (/^#{1,6}\s/.test(t)) out.push("<h4>" + inl(t.replace(/^#+\s+/, "")) + "</h4>");
+    else if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) out.push("<hr>");
+    else if (t) out.push("<p>" + inl(t) + "</p>");
+  });
+  closeTable(); closeList();
+  return out.join("");
+}
+function anBubble(role, html) {
+  const el = document.createElement("div");
+  el.className = "an-msg " + (role === "user" ? "me" : "ai");
+  el.innerHTML = html;
+  return el;
+}
+function paintAnalyst() {
+  if ($("#an").hidden) return;
+  const d = an || {}, log = $("#an-log"), msgs = d.messages || [];
+  const stick = anStick || log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  const key = msgs.length + "|" + (msgs.length ? msgs[msgs.length - 1].content.length : 0);
+  if (key !== anKey) { // el historial se rearma solo cuando cambia; mientras responde, se actualiza la última burbuja
+    anKey = key;
+    log.textContent = "";
+    if (!msgs.length && !d.busy) log.innerHTML = '<p class="an-empty">Preguntale lo que quieras de tu portafolio.</p>';
+    msgs.forEach((m) => log.appendChild(anBubble(m.role, m.role === "user" ? escHtml(m.content).replace(/\n/g, "<br>") : md(m.content))));
+    log.appendChild(anBubble("ai", "")).id = "an-live";
+  }
+  const live = $("#an-live");
+  live.hidden = !d.busy;
+  live.innerHTML = d.busy ? (d.live ? md(d.live) : '<span class="an-dots">…</span>') : "";
+  const st = $("#an-st");
+  st.textContent = d.busy ? d.status || "Pensando…" : d.error || "";
+  st.classList.toggle("down", !d.busy && !!d.error);
+  $("#an-form").classList.toggle("off", !!d.busy);
+  if (stick) log.scrollTop = log.scrollHeight;
+  anStick = false;
+}
+render.analyst = (d) => { an = d; $("#an-open").hidden = !d.configured; paintAnalyst(); };
+const anQ = $("#an-q");
+const paintAnQ = () => $("#an-form").classList.toggle("has-text", !!anQ.value.trim());
+anQ.oninput = paintAnQ;
+$("#an-open").onclick = () => { anKey = ""; anStick = true; $("#an").hidden = false; cmd("analyst", "open"); paintAnalyst(); };
+$("#an-x").onclick = () => { $("#an").hidden = true; anQ.blur(); };
+// un solo botón, como en la pestaña Claude: micrófono con el campo vacío, enviar con texto
+$("#an-form").onsubmit = (e) => {
+  e.preventDefault();
+  const q = anQ.value.trim();
+  if (an && an.busy) return;
+  if (!q) { if (dictar()) $("#an-mic").classList.add("on"); return; }
+  cmd("analyst", "ask", { text: q });
+  anQ.value = ""; anQ.blur(); paintAnQ(); anStick = true;
+};
+function anDictado(text, err) {
+  $("#an-mic").classList.remove("on");
+  if (!text) { if (err) toast(err === "sin-voz" ? "La tablet no tiene el dictado de Google instalado" : "No te escuché, probá de nuevo", false); return; }
+  anQ.value = (anQ.value + " " + text).trim();
+  paintAnQ();
+}
 
 // ---------- Anuncios de YouTube: botón para saltarlo (la extensión de Brave hace el clic) ----------
 render.yt = (d) => {
@@ -1520,8 +1603,17 @@ if (qs.get("demo")) {
       }
       return h;
     })(),
-    dca: { invested: 1500, value: 1380, btcOnly: 1350, diffUSD: 30, diffPct: 2.2, weeks: 30, activations: 30, avgWeekly: 50, lastDate: new Date(Date.now() - 3 * 864e5).toISOString(),
+    dca: { signal: "x2", invested: 1500, value: 1380, btcOnly: 1350, diffUSD: 30, diffPct: 2.2, weeks: 30, activations: 30, avgWeekly: 50, lastDate: new Date(Date.now() - 3 * 864e5).toISOString(),
       plan: { name: "Semanal", amount: 50, next: new Date(Date.now() + 4 * 864e5).toISOString(), allocations: [{ symbol: "BTC", pct: 50 }, { symbol: "ETH", pct: 25 }, { symbol: "SOL", pct: 15 }, { symbol: "LINK", pct: 10 }] } } }); }
+  if (qs.get("demo") === "analyst") { // chat inventado, a mitad de una respuesta
+    show("inversiones");
+    render.analyst({ configured: true, busy: true, status: "Buscando: análisis técnico de BTC (1d)", messages: [
+      { role: "user", content: "¿Cómo viene el portafolio esta semana?" },
+      { role: "assistant", content: "## Resumen\n\nEl portafolio cayó **8,5 %** en la semana, casi igual que BTC.\n\n| Activo | Peso | 7d |\n|---|---|---|\n| BTC | 50 % | −9,2 % |\n| ETH | 25 % | +1,4 % |\n\n- El DCA sigue en ritmo normal.\n- No hay señal de venta." },
+      { role: "user", content: "¿Conviene comprar más ETH?" }],
+      live: "Mirando el gráfico diario de ETH: el RSI está en **38**, cerca de sobreventa…" });
+    $("#an-open").click();
+  }
   if (qs.get("demo") === "deploys") { show("deploys"); render.deploys({
     runs: [{ repo: "tienda", workflow: "Deploy", branch: "main", status: "completed", conclusion: "success", ts: t - 300 },
       { repo: "api", workflow: "CI", branch: "main", status: "completed", conclusion: "failure", ts: t - 4000 },

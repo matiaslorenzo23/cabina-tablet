@@ -158,7 +158,7 @@
     </div>
     <div class="board">
       <div class="dca">
-        <div class="dca-h"><h2>DCA</h2><span class="bh-sub" id="dca-sub"></span></div>
+        <div class="dca-h"><h2>DCA</h2><span class="dca-sig" id="dca-sub" hidden></span></div>
         <div class="dca-stats">
           <div class="pl"><span class="pl-l">Aportado</span><span class="pl-v num" id="dca-inv">—</span><span class="pl-s" id="dca-inv-s"></span></div>
           <div class="pl"><span class="pl-l">Vale hoy</span><span class="pl-v num" id="dca-val">—</span><span class="pl-s num" id="dca-val-s"></span></div>
@@ -171,6 +171,7 @@
         <div class="va-dist" id="va-dist" aria-label="Distribución del portafolio"></div>
         <div class="va-head"><span>Activo</span><span>Precio · 24h</span><span>7d</span><span>30d</span><span>Valor · G/P</span></div>
         <ol id="c-rows" class="va-rows"></ol>
+        <button type="button" class="an-open" id="an-open" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2zm3 6v2h2v-2zm4 0v2h2v-2zm4 0v2h2v-2z"/></svg>Preguntarle al analista</button>
       </section>
     </div>
   </section>
@@ -265,6 +266,23 @@
       <ol id="dt-er" class="dt-er"></ol>
       <div id="dt-graph"><canvas id="dt-chart" class="dt-chart"></canvas><div class="pv-leg" id="dt-leg"></div></div>
     </div>
+  </div>
+</div>
+
+<div id="an" class="sp" hidden>
+  <div class="sp-card dt-card an-card" role="dialog" aria-labelledby="an-h">
+    <header class="bh"><h2 id="an-h">Analista</h2><span class="bh-sub dt-sub" id="an-st"></span>
+      <button class="sp-x" id="an-x" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6 10.6 12 5 6.4z"/></svg></button>
+    </header>
+    <div class="an-log" id="an-log"></div>
+    <form id="an-form" class="say an-form" autocomplete="off">
+      <div class="say-pill"><input id="an-q" placeholder="Preguntale al analista o tocá el micrófono" aria-label="Pregunta para el analista" enterkeyhint="send" maxlength="30000"></div>
+      <button type="submit" id="an-mic" class="mic" aria-label="Dictar o enviar">
+          <span class="mic-ring"></span><span class="mic-ring r2"></span>
+          <svg class="i-mic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11z"/></svg>
+          <svg class="i-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg>
+      </button>
+    </form>
   </div>
 </div>
 

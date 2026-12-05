@@ -19,7 +19,7 @@ Dos formas de conectarlo en config.json (ver README):
                (opcional: fecha, valor, invertido; y para la pestaña Rendimiento, precio de BTC, de ETH y
                 el % del día sin contar aportes. Mandá toda la historia: los rangos 1S…Todo se cortan acá)
     "fx": {"currency": "ARS", "rate": 1750},                   (opcional: muestra el total en esa moneda)
-    "dca": {"invested": 1500, "value": 1400, "activations": 15, "weeks": 15, "diffPct": 1.5, "diffUSD": 20,
+    "dca": {"signal": "x1", "invested": 1500, "value": 1400, "activations": 15, "weeks": 15, "diffPct": 1.5, "diffUSD": 20,
             "btcOnly": 1380, "avgWeekly": 50, "lastDate": "2026-12-03T15:00:00Z",       (opcionales: detalle del DCA)
             "plan": {"amount": 50, "next": "2026-12-10T15:00:00Z", "allocations": [{"symbol": "BTC", "pct": 60}]}}}
                                                                (opcional: compras periódicas)
