@@ -620,4 +620,14 @@ nav button.on,nav button.on:active{background:var(--ink);color:var(--signal)}
 .nv-body{font-size:18px;line-height:1.45}
 .nv-body ul{margin:0 0 0 22px}
 .nv-body li{margin:0 0 10px}
+/* Leer más: la ventana crece y el resumen entra en dos columnas */
+.nv-card.full{width:960px;height:calc(100% - 24px);max-height:none}
+.nv-card.full .nv-body{flex:1;min-height:0;overflow-y:auto;column-count:2;column-gap:32px;font-size:15px;line-height:1.42}
+.nv-card.full .nv-body h4{margin:0 0 4px;break-after:avoid}
+.nv-card.full .nv-body h4:not(:first-child){margin-top:10px}
+.nv-card.full .nv-body p,.nv-card.full .nv-body ul{margin:0 0 6px}
+.nv-card.full .nv-body li{margin:0 0 3px}
+.nv-more{flex-shrink:0;align-self:flex-start;height:40px;padding:0 18px;border:1px solid rgba(255,255,255,.12);border-radius:10px;
+  background:rgba(255,255,255,.04);color:#e5e5e5;font:500 15px Geist,var(--sans)}
+.nv-more:active{background:rgba(255,255,255,.1)}
 .an-form.off .mic{opacity:.4;pointer-events:none}

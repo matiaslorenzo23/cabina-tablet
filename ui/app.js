@@ -1388,7 +1388,7 @@ $("#an-form").onsubmit = (e) => {
   anQ.value = ""; anQ.blur(); paintAnQ(); anStick = true;
 };
 // ---------- Novedades en inversiones: el informe de cada semana ("news" de la fuente, lo último primero) ----------
-let nvWeek = null;
+let nvWeek = null, nvFull = false; // nvFull: resumen completo desplegado
 const shortDay = (x) => dayLabel(x).replace(/ de \d{4}$/, "");
 function renderNews() {
   const last = ((inv && inv.news) || [])[0], b = $("#nv-open");
@@ -1403,7 +1403,7 @@ function renderNews() {
 function openNews() {
   const last = ((inv && inv.news) || [])[0];
   if (!last) return;
-  nvWeek = last.week;
+  nvWeek = last.week; nvFull = false;
   localStorage.setItem("nvSeen", last.week);
   $("#nv").hidden = false;
   paintNews();
@@ -1418,7 +1418,7 @@ function paintNews() {
     const bt = document.createElement("button");
     bt.type = "button"; bt.setAttribute("role", "tab"); bt.textContent = shortDay(x.week);
     bt.classList.toggle("on", x === n);
-    bt.onclick = () => { nvWeek = x.week; paintNews(); };
+    bt.onclick = () => { nvWeek = x.week; nvFull = false; paintNews(); };
     seg.appendChild(bt);
   });
   $("#nv-hero").dataset.tone = n.tone || "neutral";
@@ -1427,9 +1427,14 @@ function paintNews() {
   const tags = $("#nv-tags");
   tags.textContent = "";
   (n.tags || []).forEach((t) => { const s = document.createElement("span"); s.textContent = t; tags.appendChild(s); });
-  // corto y al grano: solo las frases clave (el informe completo queda en la fuente)
-  $("#nv-body").innerHTML = md((n.points || []).length ? n.points.map((p) => "- " + p).join("\n") : n.summary);
+  // primero las frases clave; "Leer más" despliega el resumen completo
+  const pts = n.points || [], full = nvFull || !pts.length;
+  $("#nv-body").innerHTML = md(full ? n.summary : pts.map((p) => "- " + p).join("\n"));
+  $("#nv .nv-card").classList.toggle("full", full);
+  $("#nv-more").hidden = !pts.length || !n.summary;
+  $("#nv-more").textContent = full ? "Ver menos" : "Leer más";
 }
+$("#nv-more").onclick = () => { nvFull = !nvFull; paintNews(); };
 $("#nv-open").onclick = openNews;
 $("#nv-x").onclick = () => { $("#nv").hidden = true; };
 $("#nv").onclick = (e) => { if (e.target.id === "nv") $("#nv").hidden = true; };
@@ -1774,16 +1779,20 @@ if (qs.get("demo")) {
         "El rumor que disparó la baja se desmintió: fue miedo para comprar barato, no un peligro real.",
         "Ninguna regla de salida se activó: seguí con el DCA de siempre, sin cambios.", "A vigilar: el dato de inflación del miércoles."],
       summary: "### Panorama\nSemana movida: el precio cayó un **9 %** el martes por un rumor regulatorio que se desmintió el jueves. El volumen fue alto y la recuperación llegó antes del cierre semanal. " +
-        "Los indicadores de miedo tocaron su nivel más bajo en tres meses, algo que en el pasado coincidió más con pisos que con techos.\n" +
+        "Los indicadores de miedo tocaron su nivel más bajo en tres meses, algo que en el pasado coincidió más con pisos que con techos. " +
+        "Las monedas chicas cayeron el doble que BTC y ETH, y el dominio de BTC subió un punto: el dinero buscó lo más líquido mientras duró el susto. " +
+        "El viernes el precio recuperó la mitad de la caída con volumen menor, señal de que los vendedores ya se habían cansado.\n" +
         "### Qué hicieron los grandes\nLos fondos cotizados sumaron entradas netas por USD 1.200 M, la mejor semana desde agosto. Las billeteras con más de 1.000 BTC aumentaron sus saldos por cuarta semana seguida " +
-        "y las reservas en los exchanges siguieron bajando, señal de que se compra para guardar y no para vender.\n" +
+        "y las reservas en los exchanges siguieron bajando, señal de que se compra para guardar y no para vender. " +
+        "Las empresas que guardan BTC en su balance anunciaron compras por otros USD 300 M, y los mineros vendieron menos que el promedio del mes. " +
+        "Del lado de las ventas, solo un fondo chico redujo su posición, por rebalanceo y no por miedo.\n" +
         "### ¿Peligro real o miedo para comprar barato?\nMiedo para comprar barato. El rumor que disparó la caída no se confirmó y los grandes usaron la baja para acumular. " +
         "El riesgo a vigilar es macro: el dato de inflación del miércoles puede mover todo el mercado, pero no cambia la tendencia de fondo.\n" +
         "### Qué hago yo\n- Seguí con el DCA de siempre, sin duplicar.\n- No vendas: ninguna regla de salida se activó.\n- Si el precio vuelve a la zona de la caída del martes, es buen momento para la compra x2 que permite el plan." },
       { week: "2026-11-30", tone: "neutral", level: "Semana normal", title: "Semana tranquila: flujos chicos y precio de lado", tags: ["Sin señal clara", "Ballenas quietas", "ETFs +$180M"],
         summary: "### Panorama\nPoco movimiento y volumen bajo.\n### Qué hago yo\n- Seguí con el DCA." }] });
     if (qs.get("demo") === "dca") openDetail("dca", null, qs.get("tab"));
-    if (qs.get("demo") === "news") openNews(); }
+    if (qs.get("demo") === "news") { openNews(); if (qs.get("full")) $("#nv-more").click(); } }
   if (qs.get("demo") === "analyst") { // chat inventado, a mitad de una respuesta
     show("inversiones");
     render.analyst({ configured: true, busy: true, status: "Buscando: análisis técnico de BTC (1d)", messages: [
