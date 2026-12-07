@@ -10,7 +10,7 @@ const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const ALWAYS = ["alerts", "_ui", "race.state"];
 const TOPICS = {
   inicio: ["pc", "music", "claude", "weather", "mixer", "yt"], claude: ["claude", "claude.conv"], musica: ["music", "mixer", "spotify", "yt"],
-  estrategia: ["race", "race.cars", "race.track"], carrera: [], inversiones: ["investments", "analyst"], finanzas: ["finance"], deploys: ["deploys"],
+  estrategia: ["race", "race.cars", "race.track"], carrera: [], inversiones: ["investments", "analyst"], finanzas: ["finance", "investments"], deploys: ["deploys"],
 };
 const PERM_SECS = 110;
 let tab = "inicio", ws = null, offset = 0, fails = 0, uiVer = null, openId = null;
@@ -55,7 +55,7 @@ function show(name) {
   subscribe();
   tick();
   if (name === "estrategia") drawMap();
-  if (name === "inversiones") drawChart();
+  if (name === "inversiones") { drawChart(); if (inv) renderNews(); }
   if (name === "finanzas") drawFinance();
 }
 $$("nav [data-tab]").forEach((b) => { b.onclick = () => show(b.dataset.tab); });
@@ -244,7 +244,7 @@ function renderSessions() {
   $("[data-cc-count]").textContent = sessions.length ? busy + " trabajando · " + sessions.length + " abiertas" : "Sin sesiones";
 }
 
-const LIMITS = [["five_hour", "5 h"], ["seven_day", "Semana"]];
+const LIMITS = [["five_hour", "5 h"], ["seven_day", "Semana"], ["fable", "Fable"]];
 function resetLabel(iso) {
   const d = new Date(iso), h = pad(d.getHours()) + ":" + pad(d.getMinutes());
   if (d - now() < 864e5) return "renueva " + h;
@@ -264,6 +264,7 @@ function renderLimits(u) {
     }
     LIMITS.forEach(([k]) => {
       const row = $('[data-k="' + k + '"]', el), d = u && u[k];
+      row.style.display = !d && k === "fable" ? "none" : ""; // cuenta sin límite propio de Fable: sin fila
       row.classList.toggle("na", !d);
       if (!d) { $(".lim-r", row).textContent = "sin dato"; return; }
       const p = $(".lim-plate", row);
@@ -701,6 +702,7 @@ let inv = null;
 render.investments = (d) => {
   inv = d;
   if (fin) renderFinance(); // la fila Inversiones de Finanzas
+  renderNews();
   const rb = $("#c-refresh");
   rb.classList.toggle("busy", !!d.refreshing);
   $("span", rb).textContent = d.refreshing ? "Actualizando…" : "Actualizar";
@@ -816,8 +818,8 @@ function pvSeries(tab, pts) { // [{ y, color, dash, width, sign, fill }]; la úl
   ];
 }
 function niceStep(x) { const p = Math.pow(10, Math.floor(Math.log10(x))), m = x / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
-function drawPV(cv, tab, range, sel) {
-  const pts = pvPoints(pvHist(), range);
+function drawPV(cv, tab, range, sel, hist) { // hist: otra historia con el mismo formato (la del DCA)
+  const pts = pvPoints(hist || pvHist(), range);
   if (pts.length < 2 || !cv.offsetParent) return;
   const dpr = devicePixelRatio || 1, w = cv.clientWidth, H = cv.clientHeight;
   cv.width = Math.round(w * dpr); cv.height = Math.round(H * dpr);
@@ -926,6 +928,7 @@ const dayLabel = (x) => new Date(x.length === 10 ? x + "T12:00" : x).toLocaleDat
 function paintDetail() {
   if (!dt) return;
   $("#dt-alloc").hidden = dt.kind !== "dca";
+  $("#dt .dt-card").dataset.kind = dt.kind;
   dtKpis([]); dtTable("", []); dtChart(null);
   ({ fin: paintFin, chart: paintChart, asset: paintAsset, dca: paintDca, wx: paintWx })[dt.kind]();
 }
@@ -995,11 +998,11 @@ function dtTable(kind, rows) { // filas: [clase, celda, celda...]
 function paintFin() {
   const p = fin && fin.projects && fin.projects.find((x) => x.name === dt.key);
   if (!p) return closeDetail();
-  dtHead(p.name, "", [["month", "Resultados del mes"], ["year", "Resultados del año"], ["flow", "Flujo de fondos"]]);
+  dtHead(p.name, "", [["month", "Resultados del mes"], ["year", "Resultados " + finYear], ["flow", "Flujo " + finYear]]);
   if (dt.tab === "flow") return paintFlow(p);
   // estado de resultados: cada sección con sus conceptos (si la fuente los manda) y su total
-  const cur = fin.currency, t = p[dt.tab];
-  if (!t) return dtTable("er", [["sec", dt.tab === "month" ? "Sin movimientos este mes" : "Sin movimientos este año"]]);
+  const cur = fin.currency, t = dt.tab === "year" ? pyear(p, finYear) : p[dt.tab];
+  if (!t) return dtTable("er", [["sec", dt.tab === "month" ? "Sin movimientos este mes" : "Sin movimientos en " + finYear]]);
   const inc = t.income || 0, lines = t.lines || [], rows = [];
   const pct = (x) => (inc ? num((Math.abs(x) / inc) * 100) + " %" : "");
   [["income", "Ingresos", 1], ["variable", "Costos variables", -1], ["fixed", "Costos fijos", -1]].forEach(([k, label, sign]) => {
@@ -1017,9 +1020,9 @@ function paintFin() {
   rows.push(["res " + tone(res), "Resultado", money(res, cur), inc ? "Margen " + num((res / inc) * 100) + " %" : ""]);
   dtTable("er", rows);
 }
-function paintFlow(p) { // flujo de fondos del proyecto, mes a mes, con lo acumulado
-  const cur = fin.currency, ms = p.months || [];
-  if (!ms.length) return dtTable("fl", [["sec", "Sin movimientos en los últimos 12 meses"]]);
+function paintFlow(p) { // flujo de fondos del proyecto en el año elegido, mes a mes, con lo acumulado
+  const cur = fin.currency, ms = (p.months || []).filter((m) => m.month.startsWith(finYear + "-"));
+  if (!ms.length) return dtTable("fl", [["sec", "Sin movimientos en " + finYear]]);
   let acc = 0, ti = 0, te = 0;
   const rows = [["head", "Mes", "Ingresos", "Egresos", "Neto", "Acumulado"]];
   ms.forEach((m) => {
@@ -1091,15 +1094,20 @@ function paintAsset() {
 function paintDca() {
   const d = inv && inv.dca;
   if (!d) return closeDetail();
-  const p = d.plan, pnl = d.value - d.invested;
-  dtHead("DCA", DCA_SIG[d.signal] ? DCA_SIG[d.signal][0] : "", []);
+  const p = d.plan, pnl = d.value - d.invested, h = d.history || [];
+  // el mismo gráfico del portafolio con la historia del DCA; Rendimiento solo si trae BTC y el % diario
+  const tabs = h.length > 1 ? PV_TABS.filter(([k]) => k !== "perf" || h[0].length >= 6) : [];
+  dtHead("DCA", DCA_SIG[d.signal] ? DCA_SIG[d.signal][0] : "", tabs);
+  let leg = (PV_LEGEND[dt.tab] || "").replace("Cartera", "DCA");
+  if (!h.some((x) => x[4] != null)) leg = leg.replace(/<span class="dot"[^>]*>ETH<\/span>/, "");
+  if (tabs.length) dtChart((cv) => drawPV(cv, dt.tab, "todo", null, h), leg);
   dtKpis([
     ["Aportado", usd(d.invested), d.activations + " compras · " + d.weeks + " semanas"],
     ["Vale hoy", usd(d.value)],
     ["Resultado", pmUsd(pnl), d.invested ? signed((pnl / d.invested) * 100) : "", tone(pnl)],
     d.diffPct != null && ["Contra solo BTC", signed(d.diffPct), d.btcOnly != null ? "Solo BTC valdría " + usd(d.btcOnly) : "", tone(d.diffPct)],
     d.avgWeekly != null && ["Promedio por semana", usd(d.avgWeekly)],
-    d.lastDate && ["Última compra", dayLabel(d.lastDate)],
+    d.lastDate && ["Última compra", dayLabel(d.lastDate).replace(/ de \d{4}$/, "")],
   ]);
   fillAlloc($("#dt-alloc"), p, true);
   $("#dt-alloc").hidden = !p;
@@ -1113,29 +1121,45 @@ function plainRow() {
   return li;
 }
 const RUN = { success: ["OK", "st-go"], failure: ["Falló", "st-box"], cancelled: ["Cancel", "st-idle"], skipped: ["Salteado", "st-idle"], timed_out: ["Venció", "st-box"] };
-render.deploys = (d) => {
-  slots($("#d-runs"), 8, plainRow).forEach((li, i) => {
-    const r = d.runs[i];
+const runPlate = (r) => r.status === "in_progress" ? ["Corre", "st-wait"] : r.status !== "completed" ? ["En cola", "st-idle"]
+  : RUN[r.conclusion] || ["Listo", "st-idle"];
+const CI_ST = { busy: "Corriendo", online: "Libre", offline: "Runner apagado" };
+function runRows(ol, n, runs, title) {
+  for (const li of Array.from(ol.children).slice(n)) li.remove();
+  slots(ol, n, plainRow).forEach((li, i) => {
+    const r = runs[i];
     li.classList.toggle("empty", !r);
     if (!r) return;
-    const st = r.status !== "completed" ? ["Corre", "st-wait"] : RUN[r.conclusion] || ["Listo", "st-idle"];
+    const st = runPlate(r);
     setPlate($(".plate", li), st[0], st[1]);
-    $(".s-title", li).textContent = r.repo;
+    $(".s-title", li).textContent = r[title];
     $(".s-meta", li).textContent = [r.workflow, r.branch, ago(r.ts)].filter(Boolean).join(" · ");
   });
+}
+render.deploys = (d) => {
+  // con la cola del CI de la PC (runner propio), las corridas dejan lugar: 5 + 3 filas
+  const ci = d.ci;
+  $("#ci-h").hidden = $("#d-ci").hidden = !ci;
+  runRows($("#d-runs"), ci ? 5 : 8, d.runs, "repo");
+  if (ci) {
+    const q = ci.queue || [];
+    $("#ci-st").textContent = [CI_ST[ci.state], q.length ? q.length + " sin terminar" : "nada en cola"].filter(Boolean).join(" · ");
+    $("#ci-st").className = "bh-sub ci-" + ci.state; // apagado en rojo: con el runner apagado no corre nada
+    runRows($("#d-ci"), 3, q, "title");
+  }
   const v = d.vps || {};
   $("#vps-now").textContent = v.usersNow != null ? v.usersNow : "—";
   $("#vps-day").textContent = v.usersDay != null ? v.usersDay : "—";
   $("#vps-cpu").textContent = v.load != null ? v.load + "%" : "—";
   $("#vps-ram").textContent = v.ram != null ? v.ram + "%" : "—";
   $("#vps-upd").textContent = v.error ? "El VPS no respondió" : v.ts ? "VPS · " + ago(v.ts) : "";
-  const list = (v.apps || []).map((a) => ({ name: a.name, up: a.up, act: a.active, meta: [a.host, a.uptime].filter(Boolean).join(" · ") }))
+  const list = (v.apps || []).map((a) => ({ name: a.name, up: a.up, dep: a.deploying, act: a.active, meta: [a.host, a.uptime].filter(Boolean).join(" · ") }))
     .concat(d.servers.map((s) => ({ name: s.name, up: s.up, meta: [s.host, s.ms != null ? s.ms + " ms" : "sin respuesta"].join(" · ") })));
   slots($("#d-srv"), 11, plainRow).forEach((li, i) => {
     const s = list[i];
     li.classList.toggle("empty", !s);
     if (!s) return;
-    const st = s.up == null ? ["Sin dato", "st-idle"] : s.up ? ["Arriba", "st-go"] : ["Caído", "st-box"];
+    const st = s.dep ? ["Deployando", "st-wait"] : s.up == null ? ["Sin dato", "st-idle"] : s.up ? ["Arriba", "st-go"] : ["Caído", "st-box"];
     setPlate($(".plate", li), st[0], st[1]);
     $(".s-title", li).textContent = s.name;
     $(".s-meta", li).textContent = s.meta;
@@ -1363,6 +1387,52 @@ $("#an-form").onsubmit = (e) => {
   cmd("analyst", "ask", { text: q });
   anQ.value = ""; anQ.blur(); paintAnQ(); anStick = true;
 };
+// ---------- Novedades en inversiones: el informe de cada semana ("news" de la fuente, lo último primero) ----------
+let nvWeek = null;
+const shortDay = (x) => dayLabel(x).replace(/ de \d{4}$/, "");
+function renderNews() {
+  const last = ((inv && inv.news) || [])[0], b = $("#nv-open");
+  b.hidden = !last;
+  if (!last) return;
+  $("#nv-btn").textContent = "Novedades · " + last.level;
+  b.dataset.tone = last.tone;
+  // ventana emergente: se abre sola una vez por informe nuevo, al mirar Inversiones
+  if (tab === "inversiones" && !qs.get("demo") && localStorage.getItem("nvSeen") !== last.week) openNews();
+  else if (!$("#nv").hidden) paintNews();
+}
+function openNews() {
+  const last = ((inv && inv.news) || [])[0];
+  if (!last) return;
+  nvWeek = last.week;
+  localStorage.setItem("nvSeen", last.week);
+  $("#nv").hidden = false;
+  paintNews();
+}
+function paintNews() {
+  const list = (inv && inv.news) || [], n = list.find((x) => x.week === nvWeek) || list[0];
+  if (!n) { $("#nv").hidden = true; return; }
+  const seg = $("#nv-seg");
+  seg.textContent = "";
+  seg.hidden = list.length < 2;
+  list.forEach((x) => {
+    const bt = document.createElement("button");
+    bt.type = "button"; bt.setAttribute("role", "tab"); bt.textContent = shortDay(x.week);
+    bt.classList.toggle("on", x === n);
+    bt.onclick = () => { nvWeek = x.week; paintNews(); };
+    seg.appendChild(bt);
+  });
+  $("#nv-hero").dataset.tone = n.tone || "neutral";
+  $("#nv-lvl").textContent = [n.level, "semana del " + shortDay(n.week)].filter(Boolean).join(" · ");
+  $("#nv-t").textContent = n.title || "";
+  const tags = $("#nv-tags");
+  tags.textContent = "";
+  (n.tags || []).forEach((t) => { const s = document.createElement("span"); s.textContent = t; tags.appendChild(s); });
+  // corto y al grano: solo las frases clave (el informe completo queda en la fuente)
+  $("#nv-body").innerHTML = md((n.points || []).length ? n.points.map((p) => "- " + p).join("\n") : n.summary);
+}
+$("#nv-open").onclick = openNews;
+$("#nv-x").onclick = () => { $("#nv").hidden = true; };
+$("#nv").onclick = (e) => { if (e.target.id === "nv") $("#nv").hidden = true; };
 function anDictado(text, err) {
   $("#an-mic").classList.remove("on");
   if (!text) { if (err) toast(err === "sin-voz" ? "La tablet no tiene el dictado de Google instalado" : "No te escuché, probá de nuevo", false); return; }
@@ -1383,7 +1453,38 @@ $$(".yt-skip").forEach((b) => { b.onclick = () => { cmd("music", "skip"); b.disa
 $("#c-refresh").onclick = () => { cmd("investments", "refresh"); $("#c-refresh").classList.add("busy"); $("#c-refresh span").textContent = "Actualizando…"; };
 
 // ---------- Finanzas: estado de resultados por proyecto y flujo de fondos ----------
-let fin = null, finPeriod = "month";
+let fin = null, finPeriod = "month", finYear = new Date().getFullYear();
+// años con datos (la fuente puede mandar "years" por proyecto; sin eso, solo el actual) y lo de un proyecto en un año
+const curYear = () => +String(fin.period || new Date().getFullYear()).slice(0, 4);
+function finYears() {
+  const ys = new Set([curYear()]);
+  (fin.projects || []).forEach((p) => Object.keys(p.years || {}).forEach((y) => ys.add(+y)));
+  return [...ys].sort((a, b) => a - b);
+}
+const pyear = (p, y) => (p.years && y in p.years ? p.years[y] : y === curYear() ? p.year : null);
+// el flujo del año elegido: enero a diciembre (el actual, hasta hoy), con el saldo que trae de antes
+function finView() {
+  const y = String(finPeriod === "month" ? curYear() : finYear), last = String(fin.period || "9999");
+  let opening = fin.opening || 0;
+  const by = {}, months = [];
+  (fin.months || []).forEach((m) => { if (m.month < y) opening += m.income - m.expenses; else if (m.month.startsWith(y + "-")) by[m.month] = m; });
+  for (let i = 1; i <= 12; i++) {
+    const k = y + "-" + String(i).padStart(2, "0");
+    if (k > last) break;
+    months.push(by[k] || { month: k, income: 0, expenses: 0 });
+  }
+  return { months, opening };
+}
+function setFin(period, year = finYear) {
+  finPeriod = period; finYear = period === "month" ? curYear() : year; // el mes siempre es de este año
+  $$("[data-fp]").forEach((x) => x.classList.toggle("on", x.dataset.fp === period));
+  renderFinance();
+}
+// ‹ › o deslizar: un año más o uno menos (pasa a ver el año)
+function moveYear(step) {
+  const ys = finYears(), y = ys[ys.indexOf(finYear) + step];
+  if (y != null) setFin("year", y);
+}
 const money = (x, cur) => (x < 0 ? "−" : "") + (cur === "USD" ? "US$ " : "$ ") + num(Math.abs(x));
 function moneyShort(x, cur) {
   const a = Math.abs(x), sym = cur === "USD" ? "US$ " : "$ ";
@@ -1391,6 +1492,12 @@ function moneyShort(x, cur) {
   return (x < 0 ? "−" : "") + sym + t;
 }
 const tot = (t) => (t ? { inc: t.income || 0, exp: (t.fixed || 0) + (t.variable || 0) } : null);
+// lo que valen hoy las inversiones (no la ganancia), en la moneda de Finanzas; null si no hay cómo pasarlo
+function invToday(cur) {
+  if (!inv || inv.total == null) return null;
+  if (cur === "USD") return inv.total;
+  return inv.fx && inv.fx.currency === cur ? inv.total * inv.fx.rate : null;
+}
 function finRow() {
   const li = document.createElement("li");
   li.innerHTML = '<div><div class="fz-n"></div><small></small></div><span></span><span></span><div><b></b><small></small></div>';
@@ -1400,7 +1507,7 @@ function finRow() {
 function invRow() {
   const li = finRow(), [a, val, put, res] = li.children, g = inv.total - (inv.invested || 0), plan = inv.dca && inv.dca.plan;
   $(".fz-n", a).textContent = "Inversiones";
-  $("small", a).textContent = plan ? "Plan " + usd(plan.amount) + "/semana" : "Largo plazo · no suma";
+  $("small", a).textContent = plan ? "Plan " + usd(plan.amount) + "/sem." : finPeriod !== "month" ? "Suma al año su valor de hoy" : "Largo plazo · no suma al mes";
   val.innerHTML = usd(inv.total) + "<small>vale hoy</small>";
   put.innerHTML = inv.invested ? usd(inv.invested) + "<small>puesto</small>" : "—";
   if (inv.invested) {
@@ -1416,42 +1523,57 @@ function renderFinance() {
   if (!d) return;
   if (d.configured === false) { $("#fin-upd").textContent = "Conectá tus finanzas en config.json (ver README)"; return; }
   if (!d.projects) { $("#fin-upd").textContent = d.error ? "La fuente no respondió" : ""; return; }
-  const cur = d.currency;
-  const rows = d.projects.map((p) => { const t = tot(p[finPeriod]); return { name: p.name, raw: p[finPeriod], t, k: t ? t.inc - t.exp : null }; });
-  // Inversiones, como un proyecto más: su ganancia pasada a pesos solo para ordenarla; no suma al resultado
-  if (inv && inv.total != null) rows.push({ inv: true, k: inv.invested ? (inv.total - inv.invested) * (inv.fx ? inv.fx.rate : 1) : null });
+  const cur = d.currency, ys = finYears(), cy = curYear();
+  if (!ys.includes(finYear)) finYear = cy;
+  const now = finPeriod === "month" || finYear === cy; // el mes, o el año en curso
+  $("#fz-year").textContent = finYear;
+  $$("[data-fy]").forEach((b) => { b.disabled = !ys.includes(finYear + +b.dataset.fy); });
+  const pick = (p) => (finPeriod === "month" ? p.month : pyear(p, finYear));
+  const rows = d.projects.map((p) => { const t = tot(pick(p)); return { name: p.name, raw: pick(p), t, k: t ? t.inc - t.exp : null }; });
+  // Inversiones, como un proyecto más: su ganancia pasada a pesos solo para ordenarla. Al resultado del año en
+  // curso suma lo que valen hoy (no la ganancia); al del mes, nada; en los años pasados no está (no hay su valor de entonces)
+  if (now && inv && inv.total != null) rows.push({ inv: true, k: inv.invested ? (inv.total - inv.invested) * (inv.fx ? inv.fx.rate : 1) : null });
   // de mayor a menor resultado; los que no tienen nada, al final
   rows.sort((a, b) => (a.k === null) - (b.k === null) || b.k - a.k);
   let ti = 0, tg = 0, tf = 0, tv = 0;
   const ol = $("#fin-rows");
   ol.textContent = "";
+  const empty = [];
   rows.forEach((r) => {
     if (r.inv) return ol.appendChild(invRow());
+    if (!r.t) return empty.push(r.name);
     const li = finRow(), [a, inc, exp, res] = li.children;
     $(".fz-n", a).textContent = r.name;
     li.onclick = () => openDetail("fin", r.name, finPeriod);
-    if (!r.t) {
-      li.className = "quiet";
-      $("small", a).textContent = "Sin movimientos";
-      inc.textContent = exp.textContent = "—";
-    } else {
-      ti += r.t.inc; tg += r.t.exp; tf += r.raw.fixed || 0; tv += r.raw.variable || 0;
-      const v = r.t.inc - r.t.exp;
-      inc.textContent = money(r.t.inc, cur);
-      exp.textContent = money(-r.t.exp, cur);
-      $("b", res).textContent = money(v, cur);
-      $("b", res).className = tone(v);
-      $("small", res).textContent = r.t.inc ? "Margen " + num((v / r.t.inc) * 100) + " %" : "";
-    }
+    ti += r.t.inc; tg += r.t.exp; tf += r.raw.fixed || 0; tv += r.raw.variable || 0;
+    const v = r.t.inc - r.t.exp;
+    inc.textContent = money(r.t.inc, cur);
+    exp.textContent = money(-r.t.exp, cur);
+    $("b", res).textContent = money(v, cur);
+    $("b", res).className = tone(v);
+    $("small", res).textContent = r.t.inc ? "Margen " + num((v / r.t.inc) * 100) + " %" : "";
     ol.appendChild(li);
   });
+  // los que no tuvieron movimientos, juntos en una fila: uno por fila no entraban y se pisaban
+  if (empty.length) {
+    const li = finRow(), a = li.firstElementChild;
+    li.replaceChildren(a); // sin números: el texto usa todo el ancho
+    a.style.gridColumn = "1 / -1";
+    li.className = "quiet";
+    li.style.cursor = "default";
+    $(".fz-n", a).textContent = "Sin movimientos";
+    $("small", a).textContent = empty.join(", ");
+    ol.appendChild(li);
+  }
   // resumen del período: resultado, cobros, gastos y cuánto de lo cobrado se fue en gastos
-  const res = ti - tg, gp = ti ? Math.min(100, (tg / ti) * 100) : tg ? 100 : 0;
-  $("#fz-label").textContent = finPeriod === "month" ? "Resultado del mes" : "Resultado del año";
+  const iv = finPeriod === "year" && now ? invToday(cur) : null;
+  const res = ti - tg + (iv || 0), gp = ti ? Math.min(100, (tg / ti) * 100) : tg ? 100 : 0;
+  $("#fz-label").textContent = finPeriod === "month" ? "Resultado del mes" : "Resultado " + finYear + (now ? " · en curso" : "");
   const big = $("#fin-tr");
   big.textContent = money(res, cur);
   big.className = "fz-big " + (res < 0 ? "down" : "");
-  $("#fz-note").textContent = !ti && !tg ? "Sin movimientos" : ti ? "Margen " + num((res / ti) * 100) + " %" : "Sin cobros";
+  const margin = !ti && !tg ? "Sin movimientos" : ti ? "Margen " + num(((ti - tg) / ti) * 100) + " %" : "Sin cobros";
+  $("#fz-note").textContent = iv != null ? margin + " · con inversiones " + moneyShort(iv, cur) : margin;
   $("#fin-ti").textContent = money(ti, cur);
   $("#fin-tg").textContent = money(-tg, cur);
   $("#fz-fv").textContent = moneyShort(-tf, cur) + " / " + moneyShort(-tv, cur);
@@ -1459,12 +1581,15 @@ function renderFinance() {
   $("#fz-bar .r").style.width = (ti || tg ? 100 - gp : 0) + "%";
   $("#fz-gp").textContent = num(gp) + " %";
   $("#fz-rp").textContent = num(100 - gp) + " %";
-  // indicadores del flujo
+  // indicadores del flujo: el saldo y el mes son de hoy; el año, el elegido
   const months = d.months || [];
   let bal = d.opening || 0;
   months.forEach((m) => { bal += m.income - m.expenses; });
-  const sum = (k) => d.projects.reduce((a, p) => { const t = tot(p[k]); return a + (t ? t.inc - t.exp : 0); }, 0);
-  [["#fin-bal", bal], ["#fin-m", sum("month")], ["#fin-y", sum("year")]].forEach(([id, v]) => {
+  const fy = finPeriod === "month" ? cy : finYear;
+  const sum = (f) => d.projects.reduce((a, p) => { const t = tot(f(p)); return a + (t ? t.inc - t.exp : 0); }, 0);
+  $("#fin-y").previousElementSibling.textContent = "Resultado " + fy;
+  $("#fin-fy").textContent = fy;
+  [["#fin-bal", bal], ["#fin-m", sum((p) => p.month)], ["#fin-y", sum((p) => pyear(p, fy))]].forEach(([id, v]) => {
     const el = $(id);
     el.textContent = moneyShort(v, cur);
     el.className = v >= 0 ? "" : "down";
@@ -1473,9 +1598,21 @@ function renderFinance() {
   drawFinance();
 }
 render.finance = (d) => { fin = d; renderFinance(); if (dt) paintDetail(); };
-$$("[data-fp]").forEach((b) => {
-  b.onclick = () => { finPeriod = b.dataset.fp; $$("[data-fp]").forEach((x) => x.classList.toggle("on", x === b)); renderFinance(); };
-});
+$$("[data-fp]").forEach((b) => { b.onclick = () => fin && setFin(b.dataset.fp); });
+$$("[data-fy]").forEach((b) => { b.onclick = () => fin && moveYear(+b.dataset.fy); });
+// deslizar el estado de resultados a la izquierda o la derecha: un año más o uno menos (el toque no abre el proyecto)
+{
+  const board = $("#tab-finanzas .board");
+  let start = null, swiped = false;
+  board.addEventListener("pointerdown", (e) => { start = [e.clientX, e.clientY]; swiped = false; });
+  board.addEventListener("pointerup", (e) => {
+    if (!start || !fin) return;
+    const dx = e.clientX - start[0], dy = e.clientY - start[1];
+    start = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) { swiped = true; moveYear(dx < 0 ? 1 : -1); }
+  });
+  board.addEventListener("click", (e) => { if (swiped) { swiped = false; e.stopPropagation(); } }, true);
+}
 // curva suave y monótona (como "monotone" de Recharts): no se pasa de los valores reales
 function smoothPath(c, P) {
   const n = P.length;
@@ -1497,7 +1634,7 @@ function roundBox(c, x, y, w, h, r) {
   c.closePath();
 }
 // Flujo de fondos: ingresos y gastos como áreas suaves, el saldo como línea; sel = mes tocado (muestra sus números)
-function drawFinance(cv = $("#fin-chart"), d = fin, sel = null) {
+function drawFinance(cv = $("#fin-chart"), d = fin && finView(), sel = null) {
   if (!d || !d.months || !d.months.length || !cv.offsetParent) return;
   const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
@@ -1575,7 +1712,7 @@ function drawFinance(cv = $("#fin-chart"), d = fin, sel = null) {
 }
 // tocar o arrastrar sobre el flujo muestra los números de ese mes; al soltar, se va
 const finIndex = (e) => { const g = e.currentTarget._fin; return g ? Math.max(0, Math.min(g.n - 1, Math.round((e.offsetX - g.x0) / g.dx))) : null; };
-["pointerdown", "pointermove"].forEach((ev) => $("#fin-chart").addEventListener(ev, (e) => drawFinance(e.currentTarget, fin, finIndex(e))));
+["pointerdown", "pointermove"].forEach((ev) => $("#fin-chart").addEventListener(ev, (e) => drawFinance(e.currentTarget, fin && finView(), finIndex(e))));
 ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => $("#fin-chart").addEventListener(ev, (e) => drawFinance(e.currentTarget)));
 
 // ---------- Arranque (al final: todo lo de arriba ya está definido) ----------
@@ -1589,7 +1726,7 @@ if (qs.get("demo")) {
       { id: "c", title: "Tienda: carrito nuevo", project: "tienda", state: "esperando", ts: t - 900 },
       { id: "d", title: "Landing de producto", project: "landing", state: "quieto", ts: t - 3000 },
     ],
-    usage: { five_hour: { pct: 42, resets: new Date(Date.now() + 2.5 * 36e5).toISOString() }, seven_day: { pct: 83, resets: new Date(Date.now() + 3 * 864e5).toISOString() } },
+    usage: { five_hour: { pct: 42, resets: new Date(Date.now() + 2.5 * 36e5).toISOString() }, seven_day: { pct: 83, resets: new Date(Date.now() + 3 * 864e5).toISOString() }, fable: { pct: 12, resets: new Date(Date.now() + 3 * 864e5).toISOString() } },
   });
   render.pc({ cpu: 23, ram: 61, ramGb: 19.6, ramTotal: 32, down: 840000, up: 52000, gpu: { load: 8, temp: 64, mem: 31, watts: 22 } });
   render.music({ active: true, app: "Spotify", title: "Tema de prueba", artist: "Artista", art: null, playing: true, dur: 651, start: t - 190, sp: { liked: true } });
@@ -1609,7 +1746,14 @@ if (qs.get("demo")) {
     });
     render["race.cars"]([[0.12, 0, 0], [0.31, 0, 0], [0.33, 0, 0], [0.35, 1, 0], [0.37, 0, 0], [0.4, 0, 1], [0.7, 0, 0]]);
   }
-  if (qs.get("demo") === "crypto") { show("inversiones"); render.investments({ configured: true, refreshable: true, fx: { currency: "ARS", rate: 1750 }, total: 3966, invested: 5000, ch24: -367, ch24Pct: -8.5, ts: t - 120, assets: [
+  if (["crypto", "dca", "news"].includes(qs.get("demo"))) { show("inversiones");
+    const dh = []; // DCA inventado: US$ 50 por semana durante 30 semanas
+    for (let i = 0; i < 210; i++) {
+      const a = 50 * (Math.floor(i / 7) + 1), v = Math.round(a * (0.92 + 0.1 * Math.sin(i / 23 + 0.4))), q = dh[i - 1];
+      dh.push([new Date(Date.now() - (209 - i) * 864e5).toISOString().slice(0, 10), v, a, Math.round(60000 * (1 + 0.18 * Math.sin(i / 23))), null,
+        q ? ((v - (a - q[2])) / q[1] - 1) * 100 : null]);
+    }
+    render.investments({ configured: true, refreshable: true, fx: { currency: "ARS", rate: 1750 }, total: 3966, invested: 5000, ch24: -367, ch24Pct: -8.5, ts: t - 120, assets: [
     { symbol: "BTC", qty: 0.03, value: 1581, price: 52713, ch24: -11.7, alloc: 39.9, pnl: -419, pnlPct: -21, invested: 2000, ch7: -9.2, ch30: -18.4 },
     { symbol: "SOL", qty: 15, value: 962, price: 64.13, ch24: -11.4, alloc: 24.2, pnl: -238, pnlPct: -19.8, invested: 1200, ch7: -12.1, ch30: -25 },
     { symbol: "ETH", qty: 0.5, value: 758, price: 1516.9, ch24: 2.3, alloc: 19.1, pnl: -242, pnlPct: -24.2, invested: 1000, ch7: 1.4, ch30: -15.3 },
@@ -1624,7 +1768,22 @@ if (qs.get("demo")) {
       return h;
     })(),
     dca: { signal: "x2", invested: 1500, value: 1380, btcOnly: 1350, diffUSD: 30, diffPct: 2.2, weeks: 30, activations: 30, avgWeekly: 50, lastDate: new Date(Date.now() - 3 * 864e5).toISOString(),
-      plan: { name: "Semanal", amount: 50, next: new Date(Date.now() + 4 * 864e5).toISOString(), allocations: [{ symbol: "BTC", pct: 50 }, { symbol: "ETH", pct: 25 }, { symbol: "SOL", pct: 15 }, { symbol: "LINK", pct: 10 }] } } }); }
+      history: dh, plan: { name: "Semanal", amount: 50, next: new Date(Date.now() + 4 * 864e5).toISOString(), allocations: [{ symbol: "BTC", pct: 50 }, { symbol: "ETH", pct: 25 }, { symbol: "SOL", pct: 15 }, { symbol: "LINK", pct: 10 }] } },
+    news: [{ week: "2026-12-07", tone: "up", level: "Compras grandes", title: "Los fondos compraron la caída y el miedo de la semana no tuvo sustento",
+      tags: ["Miedo para comprar barato", "Ballenas acumulan", "ETFs +$1.20B"], points: ["Los fondos cotizados sumaron USD 1.200 M en la semana: los grandes compraron la caída del martes.",
+        "El rumor que disparó la baja se desmintió: fue miedo para comprar barato, no un peligro real.",
+        "Ninguna regla de salida se activó: seguí con el DCA de siempre, sin cambios.", "A vigilar: el dato de inflación del miércoles."],
+      summary: "### Panorama\nSemana movida: el precio cayó un **9 %** el martes por un rumor regulatorio que se desmintió el jueves. El volumen fue alto y la recuperación llegó antes del cierre semanal. " +
+        "Los indicadores de miedo tocaron su nivel más bajo en tres meses, algo que en el pasado coincidió más con pisos que con techos.\n" +
+        "### Qué hicieron los grandes\nLos fondos cotizados sumaron entradas netas por USD 1.200 M, la mejor semana desde agosto. Las billeteras con más de 1.000 BTC aumentaron sus saldos por cuarta semana seguida " +
+        "y las reservas en los exchanges siguieron bajando, señal de que se compra para guardar y no para vender.\n" +
+        "### ¿Peligro real o miedo para comprar barato?\nMiedo para comprar barato. El rumor que disparó la caída no se confirmó y los grandes usaron la baja para acumular. " +
+        "El riesgo a vigilar es macro: el dato de inflación del miércoles puede mover todo el mercado, pero no cambia la tendencia de fondo.\n" +
+        "### Qué hago yo\n- Seguí con el DCA de siempre, sin duplicar.\n- No vendas: ninguna regla de salida se activó.\n- Si el precio vuelve a la zona de la caída del martes, es buen momento para la compra x2 que permite el plan." },
+      { week: "2026-11-30", tone: "neutral", level: "Semana normal", title: "Semana tranquila: flujos chicos y precio de lado", tags: ["Sin señal clara", "Ballenas quietas", "ETFs +$180M"],
+        summary: "### Panorama\nPoco movimiento y volumen bajo.\n### Qué hago yo\n- Seguí con el DCA." }] });
+    if (qs.get("demo") === "dca") openDetail("dca", null, qs.get("tab"));
+    if (qs.get("demo") === "news") openNews(); }
   if (qs.get("demo") === "analyst") { // chat inventado, a mitad de una respuesta
     show("inversiones");
     render.analyst({ configured: true, busy: true, status: "Buscando: análisis técnico de BTC (1d)", messages: [
@@ -1638,6 +1797,10 @@ if (qs.get("demo")) {
     runs: [{ repo: "tienda", workflow: "Deploy", branch: "main", status: "completed", conclusion: "success", ts: t - 300 },
       { repo: "api", workflow: "CI", branch: "main", status: "completed", conclusion: "failure", ts: t - 4000 },
       { repo: "landing", workflow: "Build", branch: "dev", status: "in_progress", conclusion: null, ts: t - 30 }],
+    ci: { repo: "api", state: "busy", queue: [{ title: "Agrega pagos con QR", workflow: "CI", branch: "feat/qr", status: "in_progress", ts: t - 400 },
+      { title: "Corrige el login", workflow: "CI", branch: "fix/login", status: "queued", ts: t - 200 }] },
+    vps: { usersNow: 3, usersDay: 40, load: 22, ram: 41, ts: t - 30, apps: [{ name: "tienda", host: "tienda.example.com", up: true, uptime: "hace 2 días" },
+      { name: "api", host: "api.example.com", up: false, deploying: true }] },
     servers: [{ name: "Mi web", host: "example.com", up: true, ms: 120, ts: t - 20 }] }); }
   const wk = [[2, 27, 15, 10, 0], [81, 25, 14, 90, 8], [95, 23, 14, 80, 30], [3, 21, 12, 20, 0], [0, 24, 11, 0, 0], [1, 26, 13, 5, 0], [61, 20, 12, 70, 4], [2, 22, 11, 15, 0]];
   render.weather({ temp: 24, text: "Parcialmente nublado", code: 2, day: true, max: 27, min: 15, rain: 10, week: { name: "Casa",

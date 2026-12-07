@@ -33,7 +33,7 @@
 
   "analyst": { "command": "python mi_analista.py", "cwd": "C:/ruta/a/tu/programa" },
 
-  "github": { "days": 60 },
+  "github": { "days": 60, "runner": "C:/actions-runner" },
 
   "servers": [
     { "name": "Mi web", "url": "https://example.com" },
@@ -45,6 +45,7 @@
     "key": "~/.ssh/id_ed25519",
     "apps_dir": "/srv/apps",
     "proxy_container": "caddy",
+    "deploy_script": "deploy.sh",
     "stats": {
       "secret_file": "/srv/apps/panel/.env",
       "secret_key": "STATS_SECRET",

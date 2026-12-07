@@ -169,21 +169,30 @@ def toast(text, sound=True):
     publish_alerts()
 
 
+def parse_usage(d):
+    """Ventanas de /api/oauth/usage; Fable tiene su semanal aparte, en limits[] (kind weekly_scoped)."""
+    u = {k: {"pct": round(v["utilization"]), "resets": v.get("resets_at")}
+         for k, v in d.items() if isinstance(v, dict) and v.get("utilization") is not None}
+    for l in d.get("limits") or []:
+        name = str(((l.get("scope") or {}).get("model") or {}).get("display_name") or "")
+        if l.get("kind") == "weekly_scoped" and name.lower().startswith("fable") and l.get("percent") is not None:
+            u["fable"] = {"pct": round(l["percent"]), "resets": l.get("resets_at")}
+    return u
+
+
 async def usage_loop():
-    """Mismo dato que /usage de Claude Code (límite de 5 h y semanal)."""
+    """Mismo dato que /usage de Claude Code (límite de 5 h, semanal y el semanal de Fable)."""
     global usage
     async with aiohttp.ClientSession() as http:
         while True:
             try:
                 cred = json.loads((HOME / ".credentials.json").read_text("utf-8"))["claudeAiOauth"]
-                async with http.get("https://api.anthropic.com/api/oauth/usage",
+                async with http.get("https://api.anthropic.com/api/oauth/usage?skip_spend=1",  # misma lectura que /usage
                                     headers={"Authorization": "Bearer " + cred["accessToken"],
                                              "anthropic-beta": "oauth-2025-04-20"},
                                     timeout=aiohttp.ClientTimeout(total=15)) as r:
                     if r.status == 200:
-                        d = await r.json()
-                        usage = {k: {"pct": round(v["utilization"]), "resets": v.get("resets_at")}
-                                 for k, v in d.items() if isinstance(v, dict) and v.get("utilization") is not None}
+                        usage = parse_usage(await r.json())
             except Exception:
                 pass  # sin red o formato nuevo: la tablet solo no muestra el límite
             await asyncio.sleep(180)

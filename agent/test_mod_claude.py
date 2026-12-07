@@ -40,4 +40,13 @@ result(t0 + 1, "a")  # termina el primero, después de que llegó el permiso del
 assert not m.answered_at_pc(p, s), "el resultado del primer Edit cerró el permiso del segundo"
 result(t0 + 2, "b")  # ahora sí: el segundo se respondió en la PC
 assert m.answered_at_pc(p, s)
+
+# uso: el semanal de Fable sale de limits[]; el de otro modelo y las ventanas sin dato no
+u = m.parse_usage({"five_hour": {"utilization": 33.4, "resets_at": "a"}, "seven_day": {"utilization": 63, "resets_at": "b"},
+                   "seven_day_opus": None, "extra_usage": {"is_enabled": False, "utilization": None}, "limits": [
+                       {"kind": "weekly_all", "percent": 63, "resets_at": "b", "scope": None},
+                       {"kind": "weekly_scoped", "percent": 12, "resets_at": "c", "scope": {"model": {"display_name": "Opus"}}},
+                       {"kind": "weekly_scoped", "percent": 4.6, "resets_at": "c", "scope": {"model": {"display_name": "Fable"}}}]})
+assert u == {"five_hour": {"pct": 33, "resets": "a"}, "seven_day": {"pct": 63, "resets": "b"}, "fable": {"pct": 5, "resets": "c"}}, u
+assert m.parse_usage({"seven_day": {"utilization": 1}}) == {"seven_day": {"pct": 1, "resets": None}}
 print("ok")

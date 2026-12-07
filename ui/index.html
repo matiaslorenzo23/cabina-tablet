@@ -57,7 +57,7 @@
   <section id="tab-finanzas" class="tab">
     <div class="board fz vt">
       <header class="fz-h"><h3>Estado de resultados</h3>
-        <div class="pv-ranges" role="tablist"><button data-fp="month" class="on" role="tab">Este mes</button><button data-fp="year" role="tab">Este año</button></div>
+        <div class="pv-ranges" role="tablist"><button data-fp="month" class="on" role="tab">Este mes</button><button class="fz-arr" data-fy="-1" aria-label="Año anterior">‹</button><button data-fp="year" role="tab" id="fz-year">Año</button><button class="fz-arr" data-fy="1" aria-label="Año siguiente">›</button></div>
       </header>
       <div class="fz-hero">
         <div class="fz-main"><span class="fz-l" id="fz-label">Resultado del mes</span><span class="fz-big" id="fin-tr">—</span><span class="fz-note" id="fz-note"></span></div>
@@ -73,7 +73,7 @@
       <ol id="fin-rows" class="fz-rows"></ol>
     </div>
     <div class="board fz vt">
-      <header class="fz-h"><h3>Flujo de fondos</h3><span class="fz-sub" id="fin-upd"></span></header>
+      <header class="fz-h"><h3>Flujo de fondos · <span id="fin-fy"></span></h3><span class="fz-sub" id="fin-upd"></span></header>
       <div class="fz-kpis">
         <div><span>Saldo hoy</span><b id="fin-bal">—</b></div>
         <div><span>Resultado mes</span><b id="fin-m">—</b></div>
@@ -171,15 +171,20 @@
         <div class="va-dist" id="va-dist" aria-label="Distribución del portafolio"></div>
         <div class="va-head"><span>Activo</span><span>Precio · 24h</span><span>7d</span><span>30d</span><span>Valor · G/P</span></div>
         <ol id="c-rows" class="va-rows"></ol>
-        <button type="button" class="an-open" id="an-open" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2zm3 6v2h2v-2zm4 0v2h2v-2zm4 0v2h2v-2z"/></svg>Preguntarle al analista</button>
+        <div class="an-row">
+          <button type="button" class="an-open nv-open" id="nv-open" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h13v4h3v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm2 2v12h10V6zm2 2h6v2H8zm0 4h6v2H8zm10-2v8h0V10z"/></svg><span id="nv-btn">Novedades</span></button>
+          <button type="button" class="an-open" id="an-open" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2zm3 6v2h2v-2zm4 0v2h2v-2zm4 0v2h2v-2z"/></svg>Preguntarle al analista</button>
+        </div>
       </section>
     </div>
   </section>
 
   <section id="tab-deploys" class="tab">
     <div class="board">
-      <header class="bh"><h2>GitHub Actions</h2><span class="bh-sub">Revisa cada minuto</span></header>
+      <header class="bh"><h2>Actions</h2><span class="bh-sub">Revisa cada minuto</span></header>
       <ol class="sess" id="d-runs"></ol>
+      <header class="bh ci-h" id="ci-h" hidden><h2>CI de la PC</h2><span class="bh-sub" id="ci-st"></span></header>
+      <ol class="sess" id="d-ci" hidden></ol>
     </div>
     <div class="board">
       <header class="bh"><h2>Servidores</h2><span class="bh-sub" id="vps-upd"></span></header>
@@ -283,6 +288,17 @@
           <svg class="i-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg>
       </button>
     </form>
+  </div>
+</div>
+
+<div id="nv" class="sp" hidden>
+  <div class="sp-card dt-card nv-card" role="dialog" aria-labelledby="nv-h">
+    <header class="bh"><h2 id="nv-h">Novedades en inversiones</h2><span class="bh-sub dt-sub">Cada lunes</span>
+      <div class="seg" id="nv-seg" role="tablist"></div>
+      <button class="sp-x" id="nv-x" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6 10.6 12 5 6.4z"/></svg></button>
+    </header>
+    <div class="nv-hero" id="nv-hero"><span class="nv-lvl" id="nv-lvl"></span><h3 id="nv-t"></h3><div class="nv-tags" id="nv-tags"></div></div>
+    <div class="nv-body an-msg" id="nv-body"></div>
   </div>
 </div>
 

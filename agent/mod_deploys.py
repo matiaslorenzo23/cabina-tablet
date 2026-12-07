@@ -4,8 +4,10 @@ el estado de un VPS con Docker (apps, usuarios activos, CPU y RAM) por SSH, solo
 Avisa en la tablet cuando una ejecución termina (bien o mal) y cuando un servidor o una app se cae o vuelve.
 Todo se configura en config.json (ver README y config.example.json):
   "github":  {"days": 60}                      repos con push en los últimos N días (usa la sesión de `gh`)
+             "runner": "C:/actions-runner"        opcional: la cola de tu runner propio (self-hosted) en esta PC
   "servers": [{"name": "Mi web", "url": "https://..."}]
   "vps":     {"ssh": "usuario@host", "key": "~/.ssh/id_ed25519", "apps_dir": "/srv/apps", ...}
+             "deploy_script": "deploy.sh"         opcional: mientras corre `deploy.sh <app>` en el VPS, esa app sale "Deployando"
 """
 import asyncio
 import json
@@ -40,7 +42,7 @@ def gh_token():
 async def poll_github(http, state, days):
     now = time.time()
     if now - state["repos_t"] > 600:
-        async with http.get(f"{API}/user/repos", params={"per_page": "100", "sort": "pushed", "affiliation": "owner"}) as r:
+        async with http.get(f"{API}/user/repos", params={"per_page": "100", "sort": "pushed", "affiliation": "owner,organization_member"}) as r:
             if r.status == 200:
                 state["repos"] = [x["full_name"] for x in await r.json() if now - iso(x["pushed_at"]) < days * 86400][:15]
                 state["repos_t"] = now
@@ -63,6 +65,41 @@ async def poll_github(http, state, days):
             ok = new["conclusion"] == "success"
             mod_claude.toast(("Deploy OK · " if ok else "Falló · ") + new["repo"] + " · " + new["workflow"])
         state["runs"][full] = new
+
+
+WAITING = ("queued", "pending", "waiting", "requested")
+
+
+async def poll_runner(http, folder):
+    """La cola de un runner propio en esta PC: lo que espera o corre en su repo y si el runner está conectado.
+    El repo y el nombre salen del archivo .runner que deja `config.cmd` al registrarlo."""
+    try:
+        with open(os.path.join(os.path.expanduser(folder), ".runner"), encoding="utf-8-sig") as f:
+            reg = json.load(f)
+    except (OSError, ValueError):
+        return None
+    full = "/".join(reg["gitHubUrl"].rstrip("/").split("/")[-2:])
+    runs, seen = [], set()
+    # ponytail: corre todo lo que no terminó en ese repo; si otro runner comparte el repo, filtrar por etiquetas del job.
+    # La lista sin filtro trae lo último al instante (el filtro por estado tarda en indexar); los filtros, lo viejo trabado.
+    for status in ("", "in_progress") + WAITING[:2]:
+        async with http.get(f"{API}/repos/{full}/actions/runs", params={"status": status, "per_page": "30"} if status else {"per_page": "30"}) as r:
+            if r.status != 200:
+                continue
+            for w in (await r.json()).get("workflow_runs") or []:
+                if w["status"] != "completed" and w["id"] not in seen:
+                    seen.add(w["id"])
+                    runs.append(w)
+    state = None
+    async with http.get(f"{API}/repos/{full}/actions/runners") as r:  # pide ser admin del repo; si no, queda sin estado
+        if r.status == 200:
+            me = next((x for x in (await r.json()).get("runners") or [] if x["name"] == reg.get("agentName")), None)
+            if me:
+                state = "busy" if me["busy"] else me["status"]  # busy | online | offline
+    runs.sort(key=lambda w: (w["status"] != "in_progress", w["created_at"]))
+    return {"repo": full.split("/")[1], "state": state,
+            "queue": [{"title": w.get("display_title") or w["name"], "workflow": w["name"], "branch": w["head_branch"],
+                       "status": w["status"], "ts": round(iso(w["created_at"]))} for w in runs]}
 
 
 async def poll_servers(http, servers, health):
@@ -95,7 +132,8 @@ def vps_command(v):
         # si el proxy corre en Docker, las conexiones se cuentan dentro de su red
         (f"P=$(docker inspect -f '{{{{.State.Pid}}}}' {q(proxy)} 2>/dev/null); "
          f"if [ -n \"$P\" ]; then nsenter -t \"$P\" -n {conns}; else echo 0; fi") if proxy else conns,
-        "who | wc -l; cut -d' ' -f1 /proc/loadavg; nproc; free -m | awk '/Mem:/{print $3\"|\"$2}'; echo '##'",
+        "who | wc -l; cut -d' ' -f1 /proc/loadavg; nproc; free -m | awk '/Mem:/{print $3\"|\"$2}'"
+        + deploying_command(v) + "; echo '##'",
     ]
     stats = v.get("stats") or {}
     if stats.get("apps"):  # la clave se lee y se usa en el VPS: nunca viaja a esta PC
@@ -108,6 +146,13 @@ def vps_command(v):
         for w in ("15m", "24h"):
             lines.append(f"docker logs --since {w} {q(proxy)} 2>&1 | grep -F {pat} | grep -o '\"remote_ip\":\"[^\"]*\"' | sort -u | wc -l")
     return "\n".join(lines)
+
+
+def deploying_command(v):
+    """Apps con un deploy en curso: los procesos `<intérprete> .../deploy.sh <app>`, en una sola línea.
+    Se mira el segundo campo de cada proceso, así este mismo comando (que también nombra el script) no cuenta."""
+    name = re.sub(r"[^A-Za-z0-9_.-]", "", v.get("deploy_script", "")).replace(".", r"\.")
+    return "; ps -eo args | awk '$2 ~ /(^|\\/)" + name + "$/ {printf \"%s \", $3}'; echo" if name else ""
 
 
 def uptime_es(status):
@@ -125,6 +170,8 @@ async def poll_vps(v, prev):
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, creationflags=NO_WINDOW)
     out, _ = await asyncio.wait_for(p.communicate(), 30)
     ps, apps, stats, meters = out.decode(errors="replace").split("##\n")
+    stats = stats.strip().splitlines()
+    deploying = set(stats[5].split()) if len(stats) > 5 else set()
     meter_apps = (v.get("stats") or {}).get("apps") or []
     active, lines = {}, meters.strip().splitlines()
     for line in lines[:len(meter_apps)]:
@@ -151,12 +198,14 @@ async def poll_vps(v, prev):
         mine = [c for k, c in cont.items() if k.startswith(app + "-") and "-migrate-" not in k]
         up = any(c[0] for c in mine) and not any(c[0] and c[2] for c in mine) if mine else None
         rows.append({"name": app, "host": domain, "up": up, "uptime": next((c[1] for c in mine if c[0]), ""), "n": len(mine),
-                     "active": active.get(app)})
+                     "active": active.get(app), "deploying": app in deploying})
+        if app in deploying:  # durante el deploy no se avisa ni se guarda: al terminar se compara con cómo estaba antes
+            continue
         old = prev.get(app)
         if up is not None and old is not None and old != up:
             mod_claude.toast(("Volvió · " if up else "App caída en el VPS · ") + app)
         prev[app] = up
-    visitors, ssh, load, cpus, mem = stats.strip().splitlines()[:5]
+    visitors, ssh, load, cpus, mem = stats[:5]
     used, total = mem.split("|")
     return {"apps": rows, "visitors": int(visitors), "ssh": int(ssh),
             "usersNow": sum((a["active"] or {}).get("now") or 0 for a in rows),
@@ -169,7 +218,7 @@ async def run(hub, cfg):
     token = await asyncio.to_thread(gh_token)
     gh_headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "User-Agent": "cabina"}
     state = {"repos": [], "repos_t": 0, "etags": {}, "runs": {}}
-    health, vps_prev, vps = {}, {}, None
+    health, vps_prev, vps, ci = {}, {}, None, None
     timeout = aiohttp.ClientTimeout(total=15)
     # dos sesiones: el token de GitHub nunca viaja a tus servidores
     async with aiohttp.ClientSession(headers=gh_headers, timeout=timeout) as gh, \
@@ -178,6 +227,8 @@ async def run(hub, cfg):
             if token:
                 try:
                     await poll_github(gh, state, (cfg.get("github") or {}).get("days", 60))
+                    if (cfg.get("github") or {}).get("runner"):
+                        ci = await poll_runner(gh, cfg["github"]["runner"])
                 except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, ValueError) as e:
                     print("deploys:", repr(e), flush=True)
             await poll_servers(plain, cfg.get("servers") or [], health)
@@ -197,6 +248,6 @@ async def run(hub, cfg):
                     vps = dict(vps or {}, error=True)
             hub.publish("deploys", {
                 "runs": sorted(state["runs"].values(), key=lambda x: -x["ts"])[:8],
-                "servers": list(health.values()), "vps": vps,
+                "servers": list(health.values()), "vps": vps, "ci": ci,
             })
             await asyncio.sleep(60)

@@ -21,6 +21,7 @@ Dos formas de conectarlo en config.json (ver README):
     "fx": {"currency": "ARS", "rate": 1750},                   (opcional: muestra el total en esa moneda)
     "dca": {"signal": "x1", "invested": 1500, "value": 1400, "activations": 15, "weeks": 15, "diffPct": 1.5, "diffUSD": 20,
             "btcOnly": 1380, "avgWeekly": 50, "lastDate": "2026-12-03T15:00:00Z",       (opcionales: detalle del DCA)
+            "history": [["2026-08-01", 1400, 1500, 60000, null, -0.8], ...],  (opcional: gráfico del DCA, mismo formato que history)
             "plan": {"amount": 50, "next": "2026-12-10T15:00:00Z", "allocations": [{"symbol": "BTC", "pct": 60}]}}}
                                                                (opcional: compras periódicas)
 """
