@@ -40,7 +40,7 @@ agent/cabina.py  ── WebSocket (red local) ──►    app "Cabina" (pantall
 - **agent/**: un programa en Python que corre en segundo plano en la PC. Cada `mod_*.py` es una fuente de datos.
 - **ui/**: la interfaz, sin frameworks (pensada para tablets viejas). La sirve el agente; si cambiás un archivo, la tablet se recarga sola.
 - **android/**: una app mínima (17 KB) que funciona como pantalla de inicio: arranca sola al prender la tablet, encuentra la PC en la red y se empareja con un código.
-- **brave-ext/**: extensión opcional para saltar anuncios de YouTube desde la tablet.
+- **brave-ext/**: extensión opcional para saltar anuncios de YouTube desde la tablet y ver lo que sigue en Música.
 
 ## Instalación
 
@@ -78,7 +78,7 @@ Todo lo tuyo va en `%LOCALAPPDATA%\cabina\config.json`, fuera del repo. Copiá d
 ### Opcionales
 
 - **Claude Code**: `install.ps1 -ClaudeHooks` agrega dos hooks (hace una copia de tu configuración antes). Con eso, los permisos y las preguntas de Claude llegan a la tablet, y lo que dictás le llega a Claude cuando termina su turno. Si estás en la PC, la tablet espera 25 segundos y la pregunta sigue en la terminal; nunca se aprueba nada solo. Para sacarlos: `python agent\setup_hooks.py --quitar`.
-- **Anuncios de YouTube**: en Brave o Chrome, `brave://extensions` → *Modo de desarrollador* → *Cargar sin empaquetar* → carpeta `brave-ext`. Solo toca "Omitir" cuando lo pedís y YouTube ya lo permite.
+- **Anuncios y cola de YouTube**: en Brave o Chrome, `brave://extensions` → *Modo de desarrollador* → *Cargar sin empaquetar* → carpeta `brave-ext`. Solo toca "Omitir" cuando lo pedís y YouTube ya lo permite. Sin la extensión, la tira "Sigue" de Música solo aparece con Spotify.
 - **iRacing**: Estrategia funciona sola. Para Carrera instalá [SimHub](https://www.simhubdash.com) y el tablero que quieras (por ejemplo [Lovely Dashboard](https://github.com/Lovely-Sim-Racing/lovely-dashboard)).
 - **Radio de Spotify**: arma una radio del mismo estilo con la API pública de [Deezer](https://developers.deezer.com/api) (solo se le manda el nombre del artista), porque Spotify ya no da recomendaciones a apps nuevas.
 
