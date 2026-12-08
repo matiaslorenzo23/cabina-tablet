@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Cabina · YouTube",
-  "version": "1.0",
-  "description": "Avisa a Cabina (la tablet) cuando YouTube muestra un anuncio y toca Omitir cuando lo pedís desde ahí.",
+  "version": "1.1",
+  "description": "Avisa a Cabina (la tablet) cuando YouTube muestra un anuncio, toca Omitir cuando lo pedís desde ahí y le pasa lo que sigue.",
   "host_permissions": ["http://127.0.0.1:47800/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [{

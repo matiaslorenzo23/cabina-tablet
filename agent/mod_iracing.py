@@ -1,4 +1,4 @@
-"""iRacing: relativos, puestos, mapa grabado por pista, combustible y gomas.
+"""iRacing: relativos, puestos, mapa grabado por pista, combustible y diferencias (rivales y mejor vuelta).
 
 El mapa se arma con tu primera vuelta limpia (velocidad + rumbo, o latitud/longitud si iRacing
 las da) y queda guardado por pista en %LOCALAPPDATA%\\cabina\\tracks.
@@ -14,7 +14,6 @@ import irsdk
 
 TRACKS = Path(os.environ.get("LOCALAPPDATA", ".")) / "cabina" / "tracks"
 N = 300  # puntos del mapa
-WHEELS = ("LF", "RF", "LR", "RR")
 
 ir = irsdk.IRSDK()
 hub = None
@@ -130,7 +129,8 @@ class Race:
             self.slow = self.slow_data(me, drivers, di)
         if now - self.t_rel >= 0.25 and mine >= 0:
             self.t_rel = now
-            hub.publish("race", dict(self.slow, rel=self.relatives(me, mine, pcts, drivers, di)))
+            hub.publish("race", dict(self.slow, rel=self.relatives(me, mine, pcts, drivers, di),
+                                     live=self.live(me, mine, pcts, drivers, di)))
 
     def session_type(self):
         try:
@@ -161,14 +161,44 @@ class Race:
         mine_row = [r for r in rows if r[1]["me"]]
         return [r[1] for r in ahead + mine_row + behind]
 
+    def live(self, me, mine, pcts, drivers, di):
+        """Lo que cambia dentro de la vuelta: delta con tu mejor vuelta de la sesión y, en carrera,
+        el rival de adelante y el de atrás por puesto (no el vecino en pista, que puede ser un rezagado)."""
+        ok = v("LapDeltaToSessionBestLap_OK", False)
+        out = {"delta": round(v("LapDeltaToSessionBestLap", 0.0), 2) if ok else None, "ahead": None, "behind": None}
+        pos, laps = v("CarIdxPosition", []), v("CarIdxLap", [])
+        if self.session_type() != "Race" or me >= len(pos) or me >= len(laps) or pos[me] <= 0:
+            return out
+        by_pos = {pos[i]: i for i in drivers if i < len(pos) and i < len(laps) and i < len(pcts) and pos[i] > 0}
+        est = self.est_lap(di)
+        for key, step in (("ahead", -1), ("behind", 1)):
+            i = by_pos.get(pos[me] + step)
+            if i is None or pcts[i] < 0:
+                continue
+            # ponytail: distancia en pista × vuelta estimada, igual que Relativos: el número sube en las rectas
+            # y baja en las curvas lentas. Si molesta, pasar los dos a CarIdxEstTime.
+            dist = abs((laps[i] + pcts[i]) - (laps[me] + mine))
+            out[key] = {"pos": pos[i], "name": drivers[i].get("UserName"),
+                        "gap": round(dist % 1 * est, 1), "laps": int(dist)}
+        return out
+
     def slow_data(self, me, drivers, di):
         pos, pit = v("CarIdxPosition", []), v("CarIdxOnPitRoad", [])
         last, best, f2 = v("CarIdxLastLapTime", []), v("CarIdxBestLapTime", []), v("CarIdxF2Time", [])
         order = sorted((pos[i], i) for i in drivers if i < len(pos) and pos[i] > 0)
         k = next((n for n, (_, i) in enumerate(order) if i == me), 0)
         start = max(0, min(k - 6, len(order) - 13))
+        # fuera de carrera CarIdxF2Time es el tiempo de vuelta, no una diferencia: la saco contra la mejor vuelta
+        race = self.session_type() == "Race"
+        fast = min(((best[i], i) for i in drivers if i < len(best) and best[i] > 0), default=None)
+
+        def diff(i):
+            if race:
+                return round(f2[i], 1)
+            return round(best[i] - fast[0], 3) if fast and best[i] > 0 else 0
+
         std = [{"pos": p, "num": drivers[i].get("CarNumber"), "name": drivers[i].get("UserName"),
-                "last": round(last[i], 3), "best": round(best[i], 3), "gap": round(f2[i], 1),
+                "last": round(last[i], 3), "best": round(best[i], 3), "gap": diff(i),
                 "pit": bool(pit[i]), "me": i == me} for p, i in order[start:start + 13]]
 
         fuel, avg = v("FuelLevel", 0.0), (sum(self.fuel_hist) / len(self.fuel_hist) if self.fuel_hist else None)
@@ -186,11 +216,12 @@ class Race:
                     "pos": v("PlayerCarPosition", 0), "last": round(v("LapLastLapTime", 0), 3),
                     "best": round(v("LapBestLapTime", 0), 3)},
             "std": std,
+            # la mejor vuelta de la sesión, de quien sea
+            "p1": {"best": round(fast[0], 3), "name": drivers[fast[1]].get("UserName"), "me": fast[1] == me} if fast else None,
             "fuel": {"fuel": round(fuel, 1), "avg": round(avg, 2) if avg else None,
                      "lapsLeft": round(fuel / avg, 1) if avg else None,
                      "toGo": round(to_go, 1) if to_go is not None else None,
                      "need": round(max(0.0, (to_go + 1) * avg - fuel), 1) if avg and to_go is not None else None},
-            "tires": {w: {"t": round(v(f"{w}tempCM", 0)), "wear": round(v(f"{w}wearM", 0) * 100)} for w in WHEELS},
         }
 
 

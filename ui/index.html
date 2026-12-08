@@ -97,6 +97,10 @@
         </div>
       </form>
       <div class="music m-xl" data-music></div>
+      <div id="m-next" class="board m-next" hidden>
+        <header class="bh"><h2>Sigue</h2><span id="q-src" class="bh-sub"></span></header>
+        <ol id="q-rows" class="q-rows"></ol>
+      </div>
     </div>
     <div class="board">
       <header class="bh"><h2>Mezclador</h2><span class="bh-sub">Volumen por app</span></header>
@@ -110,6 +114,7 @@
           <button data-rv="rel" class="on" role="tab">Relativos</button>
           <button data-rv="std" role="tab">Puestos</button>
         </div>
+        <h2 class="q-only">Tiempos</h2>
         <span id="r-pos" class="r-big num"></span>
       </header>
       <ol id="r-rows" class="rrows"></ol>
@@ -126,10 +131,11 @@
         <span id="f-sub" class="pl-s"></span>
         <span id="f-need" class="pl-s"></span>
       </div>
-      <div class="pl">
-        <span class="pl-l">Gomas · último paso por boxes</span>
-        <div class="tire-grid" id="tires"></div>
-      </div>
+      <button id="r-gap" class="pl r-gapp" aria-label="Cambiar la referencia de la diferencia">
+        <span id="g-l" class="pl-l"></span>
+        <span class="pl-v num"><span id="g-v">—</span><small id="g-u"></small></span>
+        <span id="g-s" class="pl-s"></span>
+      </button>
     </div>
     <div id="race-off" class="race-off">Abrí iRacing y subite al auto</div>
   </section>

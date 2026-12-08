@@ -136,6 +136,26 @@ input.vol.muted::-webkit-slider-runnable-track{background:repeating-linear-gradi
 .m-xl .m-title{font-size:32px}.m-xl .m-artist{font-size:21px;margin-top:6px}
 .m-xl .m-bar{margin-top:22px;height:8px;border-radius:4px}
 .m-xl .m-ctl{justify-content:center}
+/* con cola de Spotify: lo que suena se achica (tapa y título en una fila) y la cola va abajo, en tira */
+.has-q .m-xl{display:grid;grid-template-columns:132px 1fr;align-content:center;column-gap:20px;row-gap:0;padding:14px 24px}
+.has-q .m-xl .mi{display:contents}
+.has-q .m-xl.idle .mi{display:none}
+.has-q .m-xl .art{width:132px;height:132px;grid-row:1/3}
+.has-q .m-xl .m-title{font-size:26px;align-self:end}
+.has-q .m-xl .m-artist{font-size:18px;align-self:start}
+.has-q .m-xl .m-ad,.has-q .m-xl .m-bar,.has-q .m-xl .m-times,.has-q .m-xl .m-ctl{grid-column:1/-1}
+.has-q .m-xl .m-bar{margin-top:16px}
+.has-q .m-xl .m-ctl{gap:18px;margin-top:14px}
+.has-q .m-xl .m-ctl button{width:64px;height:64px}.has-q .m-xl .m-ctl svg{width:30px;height:30px}
+.has-q .m-xl .m-ctl .play{width:76px;height:76px}
+.m-next{flex-shrink:0}
+.m-next[hidden]{display:none}
+.q-rows{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:10px}
+.q-rows li{min-width:0}
+.q-rows img{display:block;width:100%;aspect-ratio:1;border-radius:4px;object-fit:cover;background:var(--board-2)}
+.q-rows li.empty img{background:none;border:1px dashed var(--rail)}
+.q-n{margin-top:6px;font:500 14px/1.2 var(--sans);color:var(--bone);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.q-s{margin-top:1px;font:500 12px/1.2 var(--sans);color:var(--bone-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mix{flex:1;min-height:0;display:flex;flex-direction:column}
 /* las filas se reparten el alto: con muchas apps abiertas se achican en vez de cortarse abajo */
 .mix>.mx{flex:1 1 0;min-height:0;max-height:120px;display:flex;flex-direction:column;justify-content:center;padding:4px 4px}
@@ -220,7 +240,7 @@ input.vol.muted::-webkit-slider-runnable-track{background:repeating-linear-gradi
 .r-bottom{grid-area:fuel;display:grid;grid-template-columns:1fr 1.2fr;gap:var(--g);min-height:0}
 .r-big{font:600 30px/1 var(--cond)}
 .r-map .bh h2{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#r-sub{white-space:nowrap}
+#r-sub{white-space:nowrap;flex-shrink:0}
 .seg{display:flex;border:1px solid var(--rail);border-radius:4px;overflow:hidden}
 .seg button{padding:7px 14px;font:600 16px/1 var(--cond);letter-spacing:.07em;text-transform:uppercase;color:var(--bone-2)}
 .seg button.on{background:var(--plate);color:var(--ink)}
@@ -242,12 +262,21 @@ input.vol.muted::-webkit-slider-runnable-track{background:repeating-linear-gradi
 .r-msg{position:absolute;inset:60px 16px 16px;display:grid;place-items:center;text-align:center;
   font:600 24px/1.3 var(--cond);text-transform:uppercase;letter-spacing:.06em;color:var(--bone-2)}
 .r-msg[hidden]{display:none}
-.r-fuel .pl-v small{font:600 20px var(--cond);color:var(--ink-2)}
-.tire-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px}
-.tire{display:flex;align-items:baseline;gap:8px;padding-top:8px;border-top:1px solid rgba(0,0,0,.15)}
-.tire i{font:600 15px var(--cond);font-style:normal;color:var(--ink-2);width:24px}
-.tire b{font:600 44px/1 var(--cond)}
-.tire span{margin-left:auto;font:500 14px var(--sans);color:var(--ink-2)}
+.r-bottom .pl-v small{font:600 20px var(--cond);color:var(--ink-2)}
+/* placa de diferencia (rival, mejor vuelta): se toca para cambiar la referencia */
+.r-gapp{text-align:left;align-items:stretch}
+.r-gapp:active{background:var(--bone-2)}
+.r-gapp .pl-v{font-size:64px}
+.r-gapp .pl-l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* vista Qualy (se alterna tocando la pantalla): tabla ancha de tiempos en lugar de relativos */
+.q-only,.r-best{display:none}
+#tab-estrategia.qualy{grid-template-columns:1.3fr 1fr}
+.qualy .seg{display:none}
+.qualy .q-only,.qualy .r-best{display:block}
+.qualy .rrows li{grid-template-columns:34px 46px 1fr auto 74px}
+.r-best{font:600 22px var(--cond);text-align:right}
+.qualy .r-gap{color:var(--bone-2)}
+.qualy .rrows li.me .r-gap{color:var(--ink-2)}
 .race-off{position:absolute;inset:0;z-index:2;display:none;place-items:center;background:var(--board);border:1px dashed var(--rail);
   border-radius:6px;font:600 30px var(--cond);text-transform:uppercase;letter-spacing:.08em;color:var(--bone-2)}
 .race-off.on{display:grid}

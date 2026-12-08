@@ -9,7 +9,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const ALWAYS = ["alerts", "_ui", "race.state"];
 const TOPICS = {
-  inicio: ["pc", "music", "claude", "weather", "mixer", "yt"], claude: ["claude", "claude.conv"], musica: ["music", "mixer", "spotify", "yt"],
+  inicio: ["pc", "music", "claude", "weather", "mixer", "yt"], claude: ["claude", "claude.conv"], musica: ["music", "music.queue", "mixer", "spotify", "yt"],
   estrategia: ["race", "race.cars", "race.track"], carrera: [], inversiones: ["investments", "analyst"], finanzas: ["finance", "investments"], deploys: ["deploys"],
 };
 const PERM_SECS = 110;
@@ -54,7 +54,7 @@ function show(name) {
   $("#help").hidden = true;
   subscribe();
   tick();
-  if (name === "estrategia") drawMap();
+  if (name === "estrategia") { setRv(autoRv()); if (race) render.race(race); drawMap(); }
   if (name === "inversiones") { drawChart(); if (inv) renderNews(); }
   if (name === "finanzas") drawFinance();
 }
@@ -203,6 +203,24 @@ render.music = (d) => {
   tick();
 };
 const musicPos = () => (music && music.active ? (music.playing ? now() / 1000 - music.start : music.pos) : 0);
+// Lo que sigue (cola de Spotify, o playlist y sugeridos de YouTube): si hay, lo que suena se achica y la tira va abajo
+function queueCard() {
+  const li = document.createElement("li");
+  li.innerHTML = '<img alt=""><div class="q-n"></div><div class="q-s"></div>';
+  return li;
+}
+render["music.queue"] = (q) => {
+  $("#m-next").hidden = !q.length;
+  $(".mleft").classList.toggle("has-q", q.length > 0);
+  $("#q-src").textContent = music && music.sp ? "Cola de Spotify" : "YouTube";
+  slots($("#q-rows"), 5, queueCard).forEach((li, i) => {
+    const t = q[i], img = $("img", li);
+    li.classList.toggle("empty", !t);
+    if (t && t.img) { if (img.getAttribute("src") !== t.img) img.src = t.img; } else img.removeAttribute("src");
+    $(".q-n", li).textContent = t ? t.name : "";
+    $(".q-s", li).textContent = t ? t.sub : "";
+  });
+};
 
 // ---------- Claude ----------
 const STATES = {
@@ -565,6 +583,7 @@ render.mixer = (d) => {
 // ---------- Filas fijas: las ranuras vacías se ven como rieles ----------
 function slots(ol, n, make) {
   while (ol.children.length < n) { const li = make(); li.classList.add("empty"); ol.appendChild(li); }
+  while (ol.children.length > n) ol.lastElementChild.remove(); // al pasar a menos filas, no quedan las viejas con datos de antes
   return Array.from(ol.children).slice(0, n);
 }
 const num = (x, d = 0) => Number(x).toLocaleString("es-AR", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -574,6 +593,18 @@ const lapTime = (s) => (s > 0 ? Math.floor(s / 60) + ":" + ("0" + (s % 60).toFix
 
 // ---------- Carrera (iRacing) ----------
 let raceOn = null, raceView = "rel", race = null, track = null, cars = [], mapPath = null;
+// Dos vistas: Carrera (relativos, mapa, combustible) y Qualy (tabla de tiempos). Arranca en la del tipo de sesión
+// y se alterna tocando la pantalla. gapMode: qué referencia muestra la placa de diferencia.
+let rv = "race", raceType = null, gapMode = 0;
+const autoRv = () => (race && race.hdr.type !== "Race" ? "qualy" : "race");
+function setRv(v) { rv = v; $("#tab-estrategia").classList.toggle("qualy", v === "qualy"); }
+$("#tab-estrategia").addEventListener("click", (e) => {
+  if (e.target.closest("button, .race-off")) return;
+  setRv(rv === "qualy" ? "race" : "qualy");
+  if (race) render.race(race);
+  drawMap();
+});
+$("#r-gap").onclick = () => { gapMode++; if (race) render.race(race); };
 render["race.state"] = (d) => {
   $$(".race-off").forEach((el) => el.classList.toggle("on", !d.on));
   if (raceOn !== null && d.on && !raceOn) show("carrera");
@@ -590,49 +621,68 @@ $$("[data-rv]").forEach((b) => {
 });
 function raceRow() {
   const li = document.createElement("li");
-  li.innerHTML = '<span class="r-p num"></span><span class="r-num num"></span><div class="r-txt"><div class="r-name"></div><div class="r-meta"></div></div><span class="r-gap num"></span>';
+  li.innerHTML = '<span class="r-p num"></span><span class="r-num num"></span><div class="r-txt"><div class="r-name"></div><div class="r-meta"></div></div><span class="r-best num"></span><span class="r-gap num"></span>';
   return li;
 }
 const TYPE_ES = { Race: "Carrera", Practice: "Práctica", "Open Qualify": "Clasificación", "Lone Qualify": "Clasificación", Qualify: "Clasificación", "Offline Testing": "Prueba", Warmup: "Calentamiento" };
 render.race = (d) => {
   race = d;
-  const h = d.hdr;
+  const h = d.hdr, isRace = h.type === "Race";
+  if (h.type !== raceType) { raceType = h.type; gapMode = 0; setRv(autoRv()); } // sesión nueva: la vista que le toca
+  const q = rv === "qualy", rel = !q && raceView === "rel";
   $("#r-title").textContent = h.track || "Carrera";
   const lap = h.laps ? "Vuelta " + h.lap + "/" + h.laps : h.timeRem != null ? "Quedan " + mmss(h.timeRem) : "Vuelta " + h.lap;
-  $("#r-sub").textContent = [TYPE_ES[h.type] || h.type, lap, "Mejor " + lapTime(h.best)].join(" · ");
+  $("#r-sub").textContent = [TYPE_ES[h.type] || h.type, lap].concat(q ? [] : ["Mejor " + lapTime(h.best)]).join(" · "); // en Qualy tu mejor ya está en la tabla
   $("#r-pos").textContent = h.pos > 0 ? "P" + h.pos : "";
-  const rows = raceView === "rel" ? d.rel : d.std;
-  slots($("#r-rows"), raceView === "rel" ? 7 : 13, raceRow).forEach((li, i) => {
+  const rows = rel ? d.rel : d.std;
+  slots($("#r-rows"), rel ? 7 : 13, raceRow).forEach((li, i) => {
     const r = rows[i];
     li.className = r ? (r.me ? "me" : "") + (r.pit ? " pit" : "") + (r.lap > 0 ? " lap-up" : r.lap < 0 ? " lap-down" : "") : "empty";
     if (!r) return;
     $(".r-p", li).textContent = r.pos > 0 ? r.pos : "";
     $(".r-num", li).textContent = "#" + r.num;
     $(".r-name", li).textContent = r.name;
-    const meta = r.me ? ["Última " + lapTime(h.last), "Mejor " + lapTime(h.best)] : raceView === "rel"
-      ? [r.lic, r.ir ? num(r.ir / 1000, 1) + "k" : "", r.lap > 0 ? "una vuelta adelante" : r.lap < 0 ? "una vuelta atrás" : "", r.pit ? "en boxes" : ""]
-      : ["Última " + lapTime(r.last), "Mejor " + lapTime(r.best), r.pit ? "en boxes" : ""];
+    const box = r.pit ? "en boxes" : "";
+    const meta = q ? ["Última " + lapTime(r.last), box]
+      : r.me ? ["Última " + lapTime(h.last), "Mejor " + lapTime(h.best)]
+      : rel ? [r.lic, r.ir ? num(r.ir / 1000, 1) + "k" : "", r.lap > 0 ? "una vuelta adelante" : r.lap < 0 ? "una vuelta atrás" : "", box]
+      : ["Última " + lapTime(r.last), "Mejor " + lapTime(r.best), box];
     $(".r-meta", li).textContent = meta.filter(Boolean).join(" · ");
-    $(".r-gap", li).textContent = r.me ? "" : raceView === "rel" ? num(r.gap, 1) : r.gap > 0 ? "+" + num(r.gap, 1) : "";
+    $(".r-best", li).textContent = q ? lapTime(r.best) : "";
+    // fuera de carrera la diferencia es entre mejores vueltas: va con milésimas
+    $(".r-gap", li).textContent = r.me && !q ? "" : rel ? num(r.gap, 1) : r.gap > 0 ? "+" + num(r.gap, isRace ? 1 : 3) : "";
   });
+  // Placa de diferencia. En carrera: el rival de adelante (por puesto). Fuera de carrera: la mejor vuelta de la
+  // sesión. Al tocarla pasa a la referencia siguiente; "en vivo" es el delta de la vuelta que estás dando.
+  const lv = d.live || {}, p1 = d.p1, modes = isRace ? ["riv", "best", "mine"] : ["best", "mine"];
+  const mode = modes[gapMode % modes.length];
+  const sg = (x) => (x > 0 ? "+" : x < 0 ? "−" : "") + num(Math.abs(x), 2);
+  let gl, gv = "—", gu = "", gs = "";
+  if (mode === "riv") {
+    const a = lv.ahead, b = lv.behind, m = a || b; // si vas primero, el número es el de atrás
+    const who = (r) => "P" + r.pos + " " + r.name, laps = (r) => (r.laps > 1 ? " vueltas" : " vuelta");
+    gl = a ? "Adelante · " + who(a) : b ? "Vas primero · atrás " + who(b) : "Sin rivales";
+    if (m) { gv = m.laps ? m.laps : num(m.gap, 1); gu = m.laps ? laps(m) : " s"; }
+    if (a) gs = b ? "Atrás · " + who(b) + " · " + (b.laps ? b.laps + laps(b) : num(b.gap, 1) + " s") : "Vas último";
+  } else if (mode === "best") {
+    const gap = p1 && h.best > 0 ? h.best - p1.best : null, on = gap != null && lv.delta != null;
+    gl = "Mejor vuelta" + (on ? " · en vivo" : "");
+    if (gap != null) gv = sg(on ? gap + lv.delta : gap);
+    gs = p1 ? (p1.me ? "Es tuya" : p1.name) + " · " + lapTime(p1.best) : "Nadie marcó tiempo";
+  } else {
+    gl = "Tu mejor vuelta" + (lv.delta != null ? " · en vivo" : "");
+    if (lv.delta != null) gv = sg(lv.delta);
+    gs = "Mejor " + lapTime(h.best) + " · Última " + lapTime(h.last);
+  }
+  $("#g-l").textContent = gl;
+  $("#g-v").textContent = gv;
+  $("#g-u").textContent = gu;
+  $("#g-s").textContent = gs;
   const f = d.fuel;
   $("#f-laps").textContent = f.lapsLeft != null ? num(f.lapsLeft, 1) : "—";
   $("#f-sub").textContent = num(f.fuel, 1) + " L" + (f.avg ? " · " + num(f.avg, 2) + " L por vuelta" : " · midiendo consumo");
   $("#f-need").textContent = f.need == null ? (f.toGo != null ? "Faltan " + num(f.toGo, 1) + " vueltas" : "")
     : f.need > 0 ? "Cargá " + num(f.need, 1) + " L para terminar" : "Te alcanza para terminar";
-  const tg = $("#tires");
-  if (!tg.children.length) ["LF", "RF", "LR", "RR"].forEach((w) => {
-    const el = document.createElement("div");
-    el.className = "tire"; el.dataset.w = w;
-    el.innerHTML = "<i></i><b class=num></b><span class=num></span>";
-    $("i", el).textContent = { LF: "DI", RF: "DD", LR: "TI", RR: "TD" }[w];
-    tg.appendChild(el);
-  });
-  Object.keys(d.tires).forEach((w) => {
-    const t = d.tires[w], el = $('[data-w="' + w + '"]', tg);
-    $("b", el).textContent = t.t ? t.t + "°" : "—";
-    $("span", el).textContent = t.wear ? t.wear + " %" : "";
-  });
 };
 render["race.track"] = (d) => {
   track = d;
@@ -1159,7 +1209,7 @@ render.deploys = (d) => {
     const s = list[i];
     li.classList.toggle("empty", !s);
     if (!s) return;
-    const st = s.dep ? ["Deployando", "st-wait"] : s.up == null ? ["Sin dato", "st-idle"] : s.up ? ["Arriba", "st-go"] : ["Caído", "st-box"];
+    const st = s.dep ? ["Deployando", "st-call"] : s.up == null ? ["Sin dato", "st-idle"] : s.up ? ["Arriba", "st-go"] : ["Caído", "st-box"];
     setPlate($(".plate", li), st[0], st[1]);
     $(".s-title", li).textContent = s.name;
     $(".s-meta", li).textContent = s.meta;
@@ -1735,20 +1785,31 @@ if (qs.get("demo")) {
   });
   render.pc({ cpu: 23, ram: 61, ramGb: 19.6, ramTotal: 32, down: 840000, up: 52000, gpu: { load: 8, temp: 64, mem: 31, watts: 22 } });
   render.music({ active: true, app: "Spotify", title: "Tema de prueba", artist: "Artista", art: null, playing: true, dur: 651, start: t - 190, sp: { liked: true } });
-  render["race.state"]({ on: qs.get("demo") === "race" });
-  if (qs.get("demo") === "race") {
+  if (qs.get("demo") === "queue") {
+    show("musica");
+    render["music.queue"]([["Tema dos", "Artista"], ["Otro tema de prueba con nombre largo", "Banda, Invitado"], ["Tema cuatro", "Artista"], ["Tema cinco", "Otra banda"]].map(([name, sub]) => ({ name, sub, img: null })));
+  }
+  const dq = qs.get("demo") === "qualy"; // ?demo=race o ?demo=qualy, y &gap=1|2 para la referencia de la placa
+  render["race.state"]({ on: dq || qs.get("demo") === "race" });
+  if (dq || qs.get("demo") === "race") {
     show("estrategia");
     const pts = [];
     for (let i = 0; i < 300; i++) { const a = (i / 300) * 6.2832; pts.push([0.5 + 0.48 * Math.cos(a) * (1 + 0.25 * Math.sin(2 * a)), 0.3 + 0.28 * Math.sin(a)]); }
     render["race.track"]({ name: "Spa", pts, rec: 100 });
     const drv = (pos, num, name, gap, extra) => Object.assign({ pos, num, name, ir: 2140, lic: "A 3.21", gap, lap: 0, pit: false, me: false }, extra);
-    render.race({
-      hdr: { track: "Circuit de Spa-Francorchamps", type: "Race", lap: 7, laps: 20, pos: 6, last: 139.512, best: 138.904 },
+    const names = ["Lucas Ferreyra", "Ana Quiroga", "Bruno Sosa", "Mateo Ríos", "Sofía Albornoz", "Vos", "Diego Paz", "Nico Vidal", "Julia Mena", "Tomás Ibarra", "Iván Luna", "Caro Bustos", "Pablo Rey"];
+    const std = names.map((name, i) => ({ pos: i + 1, num: 3 + i * 4, name, last: 138.6 + i * 0.21, best: 138.201 + i * 0.1406, gap: dq ? i * 0.1406 : i * 2.3, pit: i === 7, me: i === 5 }));
+    const raceDemo = {
+      hdr: { track: "Circuit de Spa-Francorchamps", type: dq ? "Open Qualify" : "Race", lap: 7, laps: dq ? null : 20, timeRem: dq ? 754 : null, pos: 6, last: 139.512, best: 138.904 },
+      std, p1: { best: 138.201, name: names[0], me: false },
+      live: { delta: -0.14, ahead: dq ? null : { pos: 5, name: names[4], gap: 0.6, laps: 0 }, behind: dq ? null : { pos: 7, name: names[6], gap: 0.8, laps: 0 } },
       rel: [drv(3, 44, "Lucas Ferreyra", 3.4, { lap: 1 }), drv(4, 7, "Mateo Ríos", 1.9), drv(5, 21, "Sofía Albornoz", 0.6),
         drv(6, 18, "Vos", 0, { me: true }), drv(7, 3, "Diego Paz", 0.8), drv(8, 55, "Nico Vidal", 2.2, { pit: true }), drv(19, 9, "Tomás Ibarra", 4.1, { lap: -1 })],
-      std: [], fuel: { fuel: 24.6, avg: 2.84, lapsLeft: 8.7, toGo: 13, need: 17.2 },
-      tires: { LF: { t: 88, wear: 94 }, RF: { t: 92, wear: 91 }, LR: { t: 81, wear: 96 }, RR: { t: 84, wear: 95 } },
-    });
+      fuel: { fuel: 24.6, avg: 2.84, lapsLeft: 8.7, toGo: 13, need: 17.2 },
+    };
+    render.race(raceDemo);
+    gapMode = +qs.get("gap") || 0;
+    render.race(raceDemo);
     render["race.cars"]([[0.12, 0, 0], [0.31, 0, 0], [0.33, 0, 0], [0.35, 1, 0], [0.37, 0, 0], [0.4, 0, 1], [0.7, 0, 0]]);
   }
   if (["crypto", "dca", "news"].includes(qs.get("demo"))) { show("inversiones");

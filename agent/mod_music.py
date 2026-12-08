@@ -99,7 +99,9 @@ async def all_sessions():
 
 
 # ---------- Anuncios de YouTube (los informa la extensión "Cabina · YouTube" de Brave) ----------
-yt = {"ad": False, "skippable": False, "ts": 0.0, "skip_until": 0.0}
+yt = {"ad": False, "skippable": False, "ts": 0.0, "skip_until": 0.0,
+      "next": [], "next_for": None, "next_ts": 0.0}  # lo que sigue, y con qué título sonando lo informó
+_title = None  # el título que suena ahora, según Windows
 
 
 async def yt_state(request):
@@ -108,6 +110,12 @@ async def yt_state(request):
         raise web.HTTPForbidden()
     d = await request.json()
     yt.update(ad=bool(d.get("ad")), skippable=bool(d.get("skippable")), ts=time.time())
+    if isinstance(d.get("next"), list):  # solo lo manda la pestaña que está sonando
+        # viene de la página: texto recortado y miniaturas solo de YouTube
+        yt.update(next_for=_title, next_ts=time.time(), next=[
+            {"name": str(x.get("name"))[:120], "sub": str(x.get("sub") or "")[:80],
+             "img": x["img"] if str(x.get("img")).startswith("https://i.ytimg.com/") else None}
+            for x in d["next"][:5] if isinstance(x, dict) and x.get("name")])
     skip = yt["skippable"] and time.time() < yt["skip_until"]
     if skip:
         yt["skip_until"] = 0.0
@@ -118,9 +126,20 @@ ROUTES = [web.post("/api/yt", yt_state)]
 
 
 async def run(hub):
+    global _title
     while True:
         try:
-            hub.publish("music", await snapshot())
+            snap = await snapshot()
+            hub.publish("music", snap)
+            _title = snap.get("title") if snap.get("active") else None
+            # Lo que sigue: de Spotify si suena Spotify; si no, lo que informó la extensión de YouTube para este
+            # título (o hace instantes: al cambiar de video, el título y la lista no llegan a la vez).
+            if snap.get("sp") is not None:
+                mod_spotify.queue_tick(f'{snap["title"]}|{snap["artist"]}')
+            else:
+                mod_spotify.queue_tick(None)
+                ours = _title and (_title == yt["next_for"] or time.time() - yt["next_ts"] < 15)
+                hub.publish("music.queue", yt["next"] if ours else [])
             if time.time() - yt["ts"] > 3:  # la pestaña se cerró o terminó el anuncio sin avisar
                 yt.update(ad=False, skippable=False)
             hub.publish("yt", {"ad": yt["ad"], "skippable": yt["skippable"]})

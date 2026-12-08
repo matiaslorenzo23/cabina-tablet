@@ -17,6 +17,9 @@ from aiohttp import web
 REDIRECT = "http://127.0.0.1:47800/spotify/callback"
 SCOPES = ("user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative "
           "user-library-read user-library-modify")
+# La cola (/me/player/queue) figura también con este permiso. Se pide al conectar pero no se exige (needs_login
+# no lo mira): quien ya está conectado sigue igual. Si el log dice "spotify: cola 403", reconectar en /spotify/login.
+QUEUE_SCOPE = " user-read-currently-playing"
 ACCOUNTS, API = "https://accounts.spotify.com", "https://api.spotify.com/v1"
 PLAYLIST_WORDS = ("playlist", "lista", "mix", "radio")
 
@@ -62,7 +65,7 @@ async def login(request):
     verifier = secrets.token_urlsafe(64)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     raise web.HTTPFound(f"{ACCOUNTS}/authorize?" + urlencode({
-        "client_id": cid, "response_type": "code", "redirect_uri": REDIRECT, "scope": SCOPES,
+        "client_id": cid, "response_type": "code", "redirect_uri": REDIRECT, "scope": SCOPES + QUEUE_SCOPE,
         "code_challenge_method": "S256", "code_challenge": challenge}))
 
 
@@ -122,10 +125,10 @@ async def _device(http):
     return None
 
 
-def _img(images):
+def _img(images, min_w=60):
     """La imagen más chica que igual se vea bien en la tablet."""
     images = sorted(images or [], key=lambda i: i.get("width") or 640)
-    return next((i["url"] for i in images if (i.get("width") or 640) >= 60), images[-1]["url"] if images else None)
+    return next((i["url"] for i in images if (i.get("width") or 640) >= min_w), images[-1]["url"] if images else None)
 
 
 def _track(t):
@@ -217,6 +220,47 @@ async def _fetch_track(key):
         pass
     finally:
         _fetching.discard(key)
+
+
+# ---------- Cola: lo que sigue ----------
+_q = {"key": None, "ts": 0.0, "busy": False, "status": None}
+
+
+def queue_tick(key):
+    """Para la pestaña Música. key: el tema que suena en Spotify, o None si no suena Spotify.
+    Pide la cola al cambiar de tema y cada 30 s (la cola cambia sin que cambie el tema), solo si alguien la mira."""
+    if key is None:  # al volver a Spotify se pide de nuevo
+        _q["key"] = None
+        return
+    watched = any("music.queue" in subs for subs in hub.clients.values())
+    if _q["busy"] or not watched or (key == _q["key"] and time.time() - _q["ts"] < 30):
+        return
+    _q.update(key=key, ts=time.time(), busy=True)
+    asyncio.ensure_future(_fetch_queue())
+
+
+async def _fetch_queue():
+    try:
+        await asyncio.sleep(1.5)  # recién cambió el tema: Spotify tarda un instante en mover la cola
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as http:
+            status, d = await _api(http, "GET", "/me/player/queue")
+        if status != _q["status"]:  # una línea por cambio (la primera también), no una cada 30 s
+            print("spotify: cola", status, flush=True)
+        _q["status"] = status
+        if status != 200:  # un 429 o un 5xx pasajero no esconde la tira: queda la última cola buena
+            return
+        d = d or {}
+        seen, out = {(d.get("currently_playing") or {}).get("id")}, []
+        for t in d.get("queue") or []:  # sin podcasts (no traen disco) ni el mismo tema repetido
+            if t and t.get("type") == "track" and t.get("id") not in seen:
+                seen.add(t["id"])
+                out.append({"name": t["name"], "sub": ", ".join(a["name"] for a in t["artists"][:2]),
+                            "img": _img(t["album"].get("images"), 100)})
+        hub.publish("music.queue", out[:5])
+    except (aiohttp.ClientError, asyncio.TimeoutError, RuntimeError, KeyError):
+        pass
+    finally:
+        _q["busy"] = False
 
 
 async def toggle_shuffle(http):

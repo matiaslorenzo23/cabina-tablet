@@ -18,7 +18,7 @@ Es software libre (licencia MIT): bajalo, cambialo y adaptalo como quieras. No t
 | **Música** | Buscador de YouTube (pone el primer resultado), ventana de Spotify con tus playlists y buscador, mezclador de volumen por app |
 | **Inversiones** | Total, variación del día, gráfico, cada activo con su parte del portafolio y resultado; opcional, compras periódicas (DCA) |
 | **Finanzas** | Estado de resultados por proyecto (mes y año) y flujo de fondos con saldo |
-| **Estrategia** | iRacing: relativos, puestos, mapa en vivo (se graba con tu primera vuelta), combustible y gomas |
+| **Estrategia** | iRacing: relativos, puestos, mapa en vivo (se graba con tu primera vuelta), combustible y diferencia con el rival o con la mejor vuelta. Tocando la pantalla pasa a la vista Qualy (tabla de tiempos) |
 | **Carrera** | El tablero de SimHub (por ejemplo, Lovely Dashboard) dentro de Cabina |
 
 Además: cuando Claude Code pide un permiso o te hace una pregunta, la tablet suena y muestra **las mismas opciones que la terminal**. Avisa cuando falla un deploy, se cae un servidor o Claude termina. Y salta a Carrera sola cuando abrís iRacing.
