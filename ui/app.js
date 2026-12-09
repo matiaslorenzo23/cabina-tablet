@@ -397,10 +397,17 @@ function renderPerm() {
   const qs = $("#perm-qs"), opts = $("#perm-opts");
   qs.textContent = "";
   opts.textContent = "";
+  box.classList.toggle("split", !ask);
+  let tail = opts;
   if (!ask) {
-    let n = 1;
-    const add = (text, cls, fn) => { const b = optRow(n++, text, cls); b.onclick = fn; opts.appendChild(b); };
-    add("Sí", "yes", () => decide({ choice: "allow" }));
+    // Mitad izquierda: un Sí enorme, fácil de pegarle sin apuntar. Mitad derecha: el resto.
+    const yes = optRow(1, "Sí", "yes big");
+    yes.onclick = () => decide({ choice: "allow" });
+    tail = document.createElement("div");
+    tail.className = "perm-rest";
+    opts.append(yes, tail);
+    let n = 2;
+    const add = (text, cls, fn) => { const b = optRow(n++, text, cls); b.onclick = fn; tail.appendChild(b); };
     (ch.always || []).forEach((label, i) => add(label, "", () => decide({ choice: "always", index: i })));
     add("No", "no", () => decide({ choice: "deny" }));
     add("No, y decirle qué hacer", "", () => { $("#perm-say").hidden = false; $("#perm-msg").focus(); });
@@ -434,7 +441,7 @@ function renderPerm() {
   }
   const pc = optRow("", "Responder en la PC", "pc");
   pc.onclick = () => decide({ choice: "pc" });
-  opts.appendChild(pc);
+  tail.appendChild(pc);
   $("#perm-count").textContent = perms.length > 1 ? "+" + (perms.length - 1) + " más esperando" : "";
   tickPerm();
 }

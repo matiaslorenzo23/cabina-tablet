@@ -506,6 +506,13 @@ nav button.on,nav button.on:active{background:var(--ink);color:var(--signal)}
 .perm-say input{flex:1;min-width:0;height:52px;padding:0 14px;border:1px solid var(--signal);border-radius:6px;background:var(--board);
   color:var(--bone);font:500 17px var(--sans);outline:0;-webkit-user-select:text;user-select:text}
 .perm-say[hidden]{display:none}
+/* Permiso común: a la izquierda un Sí verde gigante, a la derecha No y el resto */
+.perm.split .perm-card{width:984px}
+.perm.split .perm-opts{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-height:300px}
+.perm-rest{display:flex;flex-direction:column;gap:8px}
+.perm-rest .opt:not(.pc){flex:1}
+.opt.big{justify-content:center;font:600 96px var(--cond);text-transform:uppercase;letter-spacing:.06em}
+.opt.big b{display:none}
 .c-chart[hidden],.c-cap[hidden],.dca[hidden],.c-refresh[hidden]{display:none}
 
 /* ---------- Finanzas: estado de resultados y flujo de fondos ---------- */
