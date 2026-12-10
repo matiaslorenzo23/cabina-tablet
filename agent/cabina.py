@@ -23,6 +23,7 @@ import mod_mixer
 import mod_music
 import mod_pc
 import mod_spotify
+import mod_teclas
 import mod_weather
 
 PORT = 47800          # HTTP + WebSocket
@@ -208,10 +209,13 @@ async def main():
     hub.handlers["finance"] = mod_finance.command
     hub.handlers["analyst"] = mod_analyst.command
     hub.handlers["spotify"] = mod_spotify.command
+    hub.handlers["pc"] = mod_pc.command
+    hub.handlers["teclas"] = mod_teclas.command
     print(f"Cabina escuchando en :{PORT}", flush=True)
     await asyncio.gather(mod_pc.run(hub), mod_music.run(hub), mod_claude.run(hub), ui_watch(),
                          mod_iracing.run(hub), mod_investments.run(hub, cfg), mod_deploys.run(hub, cfg),
-                         mod_weather.run(hub, cfg), mod_mixer.run(hub), mod_finance.run(hub, cfg), mod_analyst.run(hub, cfg))
+                         mod_weather.run(hub, cfg), mod_mixer.run(hub), mod_finance.run(hub, cfg), mod_analyst.run(hub, cfg),
+                         mod_teclas.run(hub, cfg))
 
 
 if __name__ == "__main__":

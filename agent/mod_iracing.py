@@ -19,6 +19,11 @@ ir = irsdk.IRSDK()
 hub = None
 
 
+def racing():
+    """True con el simulador abierto (no la UI de iRacing)."""
+    return bool(ir.is_initialized and ir.is_connected)
+
+
 def v(name, default=None):
     try:
         x = ir[name]

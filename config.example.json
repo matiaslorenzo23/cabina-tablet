@@ -54,5 +54,13 @@
     "site_visits": [ { "name": "mi-sitio", "host": "example.com" } ]
   },
 
-  "spotify": { "client_id": "el Client ID de tu app de developer.spotify.com" }
+  "spotify": { "client_id": "el Client ID de tu app de developer.spotify.com" },
+
+  "teclas": {
+    "proyectos": [ { "name": "Mi app", "dir": "C:\\code\\mi-app" } ],
+    "apps": [
+      { "name": "Spotify", "open": "shell:AppsFolder\\SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify" },
+      { "name": "Notas", "open": "notepad.exe" }
+    ]
+  }
 }

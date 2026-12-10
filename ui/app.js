@@ -9,8 +9,9 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const ALWAYS = ["alerts", "_ui", "race.state"];
 const TOPICS = {
-  inicio: ["pc", "music", "claude", "weather", "mixer", "yt"], claude: ["claude", "claude.conv"], musica: ["music", "music.queue", "mixer", "spotify", "yt"],
+  inicio: ["pc", "net.test", "music", "claude", "weather", "mixer", "yt"], claude: ["claude", "claude.conv"], musica: ["music", "music.queue", "mixer", "spotify", "yt"],
   estrategia: ["race", "race.cars", "race.track"], carrera: [], inversiones: ["investments", "analyst"], finanzas: ["finance", "investments"], deploys: ["deploys"],
+  teclas: ["teclas"],
 };
 const PERM_SECS = 110;
 let tab = "inicio", ws = null, offset = 0, fails = 0, uiVer = null, openId = null;
@@ -148,9 +149,57 @@ render.pc = (d) => {
     setPl(root, "cpu", d.cpu + "%", "Uso del procesador");
     setPl(root, "gpu", g.load + "%", (g.temp != null ? g.temp + " °C · " : "") + g.watts + " W", g.temp >= 80);
     setPl(root, "ram", d.ram + "%", d.ramGb.toString().replace(".", ",") + " de " + d.ramTotal + " GB");
-    setPl(root, "net", rate(d.down), "Subida " + rate(d.up));
+    setPl(root, "net", rate(d.down), netTestText() || "Subida " + rate(d.up));
     PC_KEYS.forEach(([k]) => spark($('[data-k="' + k + '"] canvas', root), hist[k], k === "net" ? 0 : 100));
   });
+};
+// Tocar Red mide la velocidad de internet; el resultado queda un minuto debajo.
+let netTest = null;
+function netTestText() {
+  const t = netTest;
+  if (!t || now() - t.at * 1000 > 60000) return "";
+  return t.run ? "Midiendo…" : t.error || "Internet " + t.down + " Mb/s · " + t.ping + " ms";
+}
+render["net.test"] = (d) => { netTest = d; };
+$$('[data-pc] [data-k="net"]').forEach((el) => { el.onclick = () => cmd("pc", "speedtest"); });
+
+// ---------- Teclas ----------
+const KEY_PC = [["mic", "Micrófono"], ["shot", "Captura"], ["lock", "Bloquear"], ["awake", "No dormir"]];
+function keyBtn(name, sub, on, onclick) {
+  const b = document.createElement("button");
+  b.className = "key" + (on ? " on" : "");
+  b.innerHTML = '<span class="k-n"></span><span class="k-s"></span>';
+  $(".k-n", b).textContent = name;
+  $(".k-s", b).textContent = sub;
+  b.onclick = onclick;
+  return b;
+}
+render.teclas = (d) => {
+  const root = $("#tab-teclas");
+  root.textContent = "";
+  const group = (title, keys) => {
+    const h = document.createElement("h2");
+    h.textContent = title;
+    const g = document.createElement("div");
+    g.className = "kg";
+    keys.forEach((k) => g.appendChild(k));
+    root.append(h, g);
+  };
+  // con el simulador abierto, lo que abre ventanas no anda: un toque sin querer te saca de la carrera
+  const race = (b) => { if (d.racing) { b.disabled = true; $(".k-s", b).textContent = "En carrera"; } return b; };
+  const open = (g, list) => list.map((name, i) => race(keyBtn(name, "", false, function () {
+    cmd("teclas", "abrir", { g: g, i: i });
+    const s = $(".k-s", this);
+    s.textContent = "Abriendo…";
+    setTimeout(() => { s.textContent = ""; }, 2000);
+  })));
+  if (d.proyectos.length) group("Claude Code", open("proyectos", d.proyectos));
+  if (d.apps.length) group("Apps", open("apps", d.apps));
+  const sub = { mic: d.mic === null ? "No hay" : d.mic ? "Apagado" : "Encendido", awake: d.awake ? "Activado" : "" };
+  group("PC", KEY_PC.map(([k, name]) => {
+    const b = keyBtn(name, sub[k] || "", (k === "mic" && d.mic) || (k === "awake" && d.awake), () => cmd("teclas", k));
+    return k === "shot" || k === "lock" ? race(b) : b;
+  }));
 };
 
 // ---------- Música ----------

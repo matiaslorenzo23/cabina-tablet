@@ -12,7 +12,8 @@ Es software libre (licencia MIT): bajalo, cambialo y adaptalo como quieras. No t
 
 | Pestaña | Qué muestra |
 |---|---|
-| **Inicio** | Hora, clima, lo que suena (con volumen, Me gusta, Radio y Aleatorio de Spotify), sesiones de Claude Code y su límite de uso, CPU / GPU / RAM / red |
+| **Inicio** | Hora, clima, lo que suena (con volumen, Me gusta, Radio y Aleatorio de Spotify), sesiones de Claude Code y su límite de uso, CPU / GPU / RAM / red (tocando Red mide la velocidad de internet) |
+| **Teclas** | Abren tus proyectos en Claude Code y tus apps; silenciar el micrófono, captura, bloquear y no dormir. Con iRacing abierto, las que abren ventanas se apagan |
 | **Claude** | Tus sesiones de Claude Code en vivo, su conversación, y un campo con micrófono para dictarle o escribirle |
 | **Deploys** | Última ejecución de GitHub Actions de tus repos, salud de tus servidores y, si tenés un VPS con Docker, sus apps, usuarios activos, CPU y RAM |
 | **Música** | Buscador de YouTube (pone el primer resultado), ventana de Spotify con tus playlists y buscador, mezclador de volumen por app |
@@ -74,6 +75,7 @@ Todo lo tuyo va en `%LOCALAPPDATA%\cabina\config.json`, fuera del repo. Copiá d
 | `servers` | Webs a vigilar: `{"name", "url"}`. |
 | `vps` | Un VPS con Docker, por SSH y solo lectura: apps de `apps_dir` (con el dominio de su Caddyfile), conexiones, CPU y RAM. Con `stats` lee el medidor de usuarios activos que publique cada app (`activeNow`, `activeToday`, `activeMonth`), usando una clave que se lee y se usa en el VPS. Con `site_visits` cuenta visitas desde el log de acceso del proxy. Con `deploy_script` (por ejemplo `deploy.sh`), una app sale "Deployando" mientras corre `deploy.sh <app>` en el VPS. |
 | `spotify` | El `client_id` de una app tuya de [Spotify for Developers](https://developer.spotify.com/dashboard) con Redirect URI `http://127.0.0.1:47800/spotify/callback`. Después abrí `http://127.0.0.1:47800/spotify/login` en la PC. Para poner temas, Spotify exige Premium. |
+| `teclas` | La pestaña Teclas. `proyectos`: abre Claude Code en esa carpeta (`wt -d <dir> claude`). `apps`: lo que abre cada tecla (un `.exe`, un link como `steam://` o `shell:AppsFolder\<AppID>`; el AppID sale de `Get-StartApps` en PowerShell). La tablet solo manda el número de tecla. Los controles de la PC (micrófono, captura, bloquear, no dormir) están siempre. |
 
 ### Opcionales
 
