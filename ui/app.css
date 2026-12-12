@@ -513,6 +513,8 @@ nav button.on,nav button.on:active{background:var(--ink);color:var(--signal)}
 .perm-rest .opt:not(.pc){flex:1}
 .opt.big{justify-content:center;font:600 96px var(--cond);text-transform:uppercase;letter-spacing:.06em}
 .opt.big b{display:none}
+.opt.big span{text-align:center;line-height:1}
+.opt.big small{margin-top:14px;font:500 17px/1.3 var(--sans);text-transform:none;letter-spacing:0;overflow-wrap:anywhere}
 .c-chart[hidden],.c-cap[hidden],.dca[hidden],.c-refresh[hidden]{display:none}
 
 /* ---------- Finanzas: estado de resultados y flujo de fondos ---------- */

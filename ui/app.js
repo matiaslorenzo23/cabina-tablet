@@ -449,15 +449,18 @@ function renderPerm() {
   box.classList.toggle("split", !ask);
   let tail = opts;
   if (!ask) {
-    // Mitad izquierda: un Sí enorme, fácil de pegarle sin apuntar. Mitad derecha: el resto.
-    const yes = optRow(1, "Sí", "yes big");
-    yes.onclick = () => decide({ choice: "allow" });
+    // Mitad izquierda: un botón enorme, fácil de pegarle sin apuntar: "Sí siempre" si Claude Code lo ofrece
+    // (abajo dice qué queda permitido); si no, "Sí". Mitad derecha: el resto, con el Sí de una sola vez arriba.
+    const always = ch.always || [], allow = () => decide({ choice: "allow" });
+    const yes = always.length ? optRow(1, "Sí siempre", "yes big", always[0].replace(/^Sí, y /, "")) : optRow(1, "Sí", "yes big");
+    yes.onclick = always.length ? () => decide({ choice: "always", index: 0 }) : allow;
     tail = document.createElement("div");
     tail.className = "perm-rest";
     opts.append(yes, tail);
     let n = 2;
     const add = (text, cls, fn) => { const b = optRow(n++, text, cls); b.onclick = fn; tail.appendChild(b); };
-    (ch.always || []).forEach((label, i) => add(label, "", () => decide({ choice: "always", index: i })));
+    if (always.length) add("Sí, solo esta vez", "", allow);
+    always.slice(1).forEach((label, i) => add(label, "", () => decide({ choice: "always", index: i + 1 })));
     add("No", "no", () => decide({ choice: "deny" }));
     add("No, y decirle qué hacer", "", () => { $("#perm-say").hidden = false; $("#perm-msg").focus(); });
   } else {
@@ -1944,7 +1947,7 @@ if (qs.get("demo")) {
       { name: "Blog", month: null, year: { income: 60000, fixed: 48000, variable: 0 } }],
     months: [["2026-07", 980000, 760000], ["2026-08", 1150000, 820000], ["2026-09", 1080000, 990000], ["2026-10", 1320000, 870000],
       ["2026-11", 1410000, 905000], ["2026-12", 1530000, 500000]].map(([month, income, expenses]) => ({ month, income, expenses })) }); }
-  if (qs.get("demo") === "perm") render.alerts({ perm: [{ id: "x", project: "api", tool: "Bash", detail: "$ npm run deploy -- --prod", ts: t - 25, wait: 110, choices: { kind: "perm", always: ["Sí, y no volver a preguntar por Bash(npm run deploy:*)"] } }], toasts: [] });
+  if (qs.get("demo") === "perm") render.alerts({ perm: [{ id: "x", project: "api", tool: "Bash", detail: "$ npm run deploy -- --prod", ts: t - 25, wait: 110, choices: { kind: "perm", always: qs.get("solo") ? [] : ["Sí, y no volver a preguntar por Bash(npm run deploy:*)"] } }], toasts: [] }); // &solo=1: sin "Sí siempre"
   if (qs.get("demo") === "conv") { show("claude"); render["claude.conv"]({ id: "a", title: "Cabina: rediseño pit board", msgs: [
     { who: "tu", text: "revisa la resolución de esa tablet y adaptá todo a eso" },
     { who: "claude", text: "La tablet mide 1024×768 apaisada. Rehago la interfaz a esa medida." },
