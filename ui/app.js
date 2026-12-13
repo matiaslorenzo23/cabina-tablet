@@ -1107,14 +1107,17 @@ function dtTable(kind, rows) { // filas: [clase, celda, celda...]
 function paintFin() {
   const p = fin && fin.projects && fin.projects.find((x) => x.name === dt.key);
   if (!p) return closeDetail();
-  dtHead(p.name, "", [["month", "Resultados del mes"], ["year", "Resultados " + finYear], ["flow", "Flujo " + finYear]]);
+  const sm = selMonth(), thisMonth = sm === curMonth(); // el mes que se ve en Finanzas
+  dtHead(p.name, "", [["month", "Resultados " + (thisMonth ? "del mes" : monthName(sm))], ["year", "Resultados " + finYear], ["flow", "Flujo " + finYear]]);
   if (dt.tab === "flow") return paintFlow(p);
   // estado de resultados: cada sección con sus conceptos (si la fuente los manda) y su total
-  const cur = fin.currency, t = dt.tab === "year" ? pyear(p, finYear) : p[dt.tab];
-  if (!t) return dtTable("er", [["sec", dt.tab === "month" ? "Sin movimientos este mes" : "Sin movimientos en " + finYear]]);
+  const cur = fin.currency, t = dt.tab === "year" ? pyear(p, finYear) : pmonth(p, sm);
+  if (!t) return dtTable("er", [["sec", "Sin movimientos " + (dt.tab === "year" ? "en " + finYear : thisMonth ? "este mes" : "en " + monthName(sm))]]);
   const inc = t.income || 0, lines = t.lines || [], rows = [];
   const pct = (x) => (inc ? num((Math.abs(x) / inc) * 100) + " %" : "");
-  [["income", "Ingresos", 1], ["variable", "Costos variables", -1], ["fixed", "Costos fijos", -1]].forEach(([k, label, sign]) => {
+  // un mes pasado de una fuente que solo manda el flujo no trae fijos ni variables: una sola fila de gastos
+  const secs = t.fixed != null || t.variable != null ? [["income", "Ingresos", 1], ["variable", "Costos variables", -1], ["fixed", "Costos fijos", -1]] : [["income", "Ingresos", 1], ["expenses", "Gastos", -1]];
+  secs.forEach(([k, label, sign]) => {
     if (k === "fixed") rows.push(["mc", "Margen de contribución", money(inc - (t.variable || 0), cur), pct(inc - (t.variable || 0))]);
     const total = (t[k] || 0) * sign;
     let ls = lines.filter((l) => l.type === k).sort((a, b) => b.amount - a.amount);
@@ -1125,7 +1128,7 @@ function paintFin() {
     ls.forEach((l) => rows.push(["ln", l.name, money(l.amount * sign, cur), pct(l.amount)]));
     rows.push(["tot", "Total " + label.toLowerCase(), money(total, cur), pct(total)]);
   });
-  const res = inc - (t.fixed || 0) - (t.variable || 0);
+  const res = inc - tot(t).exp;
   rows.push(["res " + tone(res), "Resultado", money(res, cur), inc ? "Margen " + num((res / inc) * 100) + " %" : ""]);
   dtTable("er", rows);
 }
@@ -1567,9 +1570,25 @@ $$(".yt-skip").forEach((b) => { b.onclick = () => { cmd("music", "skip"); b.disa
 $("#c-refresh").onclick = () => { cmd("investments", "refresh"); $("#c-refresh").classList.add("busy"); $("#c-refresh span").textContent = "Actualizando…"; };
 
 // ---------- Finanzas: estado de resultados por proyecto y flujo de fondos ----------
-let fin = null, finPeriod = "month", finYear = new Date().getFullYear();
+let fin = null, finPeriod = "month", finYear = new Date().getFullYear(), finMonth = null; // finMonth null = el mes en curso
 // años con datos (la fuente puede mandar "years" por proyecto; sin eso, solo el actual) y lo de un proyecto en un año
 const curYear = () => +String(fin.period || new Date().getFullYear()).slice(0, 4);
+const curMonth = () => String(fin.period || new Date().toISOString().slice(0, 7));
+const selMonth = () => finMonth || curMonth();
+const MES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+const monthName = (m) => MES[+m.slice(5) - 1] + " " + m.slice(0, 4);
+// meses que se pueden ver: del primero del flujo al actual
+function finMonths() {
+  const cm = curMonth(), ms = new Set([cm]);
+  (fin.months || []).forEach((m) => { if (m.month < cm) ms.add(m.month); });
+  return [...ms].sort();
+}
+// lo de un proyecto en un mes: el actual viene en "month"; los otros salen de su flujo (null si no movió nada)
+function pmonth(p, m) {
+  if (m === curMonth()) return p.month;
+  const x = (p.months || []).find((y) => y.month === m);
+  return x && (x.income || x.expenses) ? x : null;
+}
 function finYears() {
   const ys = new Set([curYear()]);
   (fin.projects || []).forEach((p) => Object.keys(p.years || {}).forEach((y) => ys.add(+y)));
@@ -1578,7 +1597,7 @@ function finYears() {
 const pyear = (p, y) => (p.years && y in p.years ? p.years[y] : y === curYear() ? p.year : null);
 // el flujo del año elegido: enero a diciembre (el actual, hasta hoy), con el saldo que trae de antes
 function finView() {
-  const y = String(finPeriod === "month" ? curYear() : finYear), last = String(fin.period || "9999");
+  const y = String(finYear), last = String(fin.period || "9999");
   let opening = fin.opening || 0;
   const by = {}, months = [];
   (fin.months || []).forEach((m) => { if (m.month < y) opening += m.income - m.expenses; else if (m.month.startsWith(y + "-")) by[m.month] = m; });
@@ -1590,14 +1609,19 @@ function finView() {
   return { months, opening };
 }
 function setFin(period, year = finYear) {
-  finPeriod = period; finYear = period === "month" ? curYear() : year; // el mes siempre es de este año
+  finPeriod = period; finYear = year; // viendo un mes, el año es el de ese mes (lo pone renderFinance)
   $$("[data-fp]").forEach((x) => x.classList.toggle("on", x.dataset.fp === period));
   renderFinance();
 }
-// ‹ › o deslizar: un año más o uno menos (pasa a ver el año)
-function moveYear(step) {
-  const ys = finYears(), y = ys[ys.indexOf(finYear) + step];
-  if (y != null) setFin("year", y);
+// ‹ › o deslizar: un mes o un año más o menos, según lo que se esté viendo
+function moveFin(step) {
+  if (finPeriod === "month") {
+    const ms = finMonths(), m = ms[ms.indexOf(selMonth()) + step];
+    if (m) { finMonth = m === curMonth() ? null : m; renderFinance(); }
+  } else {
+    const ys = finYears(), y = ys[ys.indexOf(finYear) + step];
+    if (y != null) setFin("year", y);
+  }
 }
 const money = (x, cur) => (x < 0 ? "−" : "") + (cur === "USD" ? "US$ " : "$ ") + num(Math.abs(x));
 function moneyShort(x, cur) {
@@ -1605,7 +1629,7 @@ function moneyShort(x, cur) {
   const t = a >= 1e6 ? num(a / 1e6, 2) + " M" : num(a);
   return (x < 0 ? "−" : "") + sym + t;
 }
-const tot = (t) => (t ? { inc: t.income || 0, exp: (t.fixed || 0) + (t.variable || 0) } : null);
+const tot = (t) => (t ? { inc: t.income || 0, exp: t.expenses != null ? t.expenses : (t.fixed || 0) + (t.variable || 0) } : null);
 // lo que valen hoy las inversiones (no la ganancia), en la moneda de Finanzas; null si no hay cómo pasarlo
 function invToday(cur) {
   if (!inv || inv.total == null) return null;
@@ -1637,12 +1661,16 @@ function renderFinance() {
   if (!d) return;
   if (d.configured === false) { $("#fin-upd").textContent = "Conectá tus finanzas en config.json (ver README)"; return; }
   if (!d.projects) { $("#fin-upd").textContent = d.error ? "La fuente no respondió" : ""; return; }
-  const cur = d.currency, ys = finYears(), cy = curYear();
+  const cur = d.currency, ys = finYears(), cy = curYear(), ms = finMonths(), cm = curMonth();
+  if (!ms.includes(finMonth)) finMonth = null;
+  const sm = selMonth(), byMonth = finPeriod === "month";
   if (!ys.includes(finYear)) finYear = cy;
-  const now = finPeriod === "month" || finYear === cy; // el mes, o el año en curso
+  if (byMonth) finYear = +sm.slice(0, 4); // el año sigue al mes que se ve: el flujo y "Resultado año" son los suyos
+  const now = byMonth ? sm === cm : finYear === cy; // el mes o el año en curso
   $("#fz-year").textContent = finYear;
-  $$("[data-fy]").forEach((b) => { b.disabled = !ys.includes(finYear + +b.dataset.fy); });
-  const pick = (p) => (finPeriod === "month" ? p.month : pyear(p, finYear));
+  $("#fz-month").textContent = sm === cm ? "Este mes" : monthName(sm);
+  $$("[data-fstep]").forEach((b) => { const s = +b.dataset.fstep; b.disabled = byMonth ? !ms[ms.indexOf(sm) + s] : !ys.includes(finYear + s); });
+  const pick = (p) => (byMonth ? pmonth(p, sm) : pyear(p, finYear));
   const rows = d.projects.map((p) => { const t = tot(pick(p)); return { name: p.name, raw: pick(p), t, k: t ? t.inc - t.exp : null }; });
   // Inversiones, como un proyecto más: su ganancia pasada a pesos solo para ordenarla. Al resultado del año en
   // curso suma lo que valen hoy (no la ganancia); al del mes, nada; en los años pasados no está (no hay su valor de entonces)
@@ -1682,7 +1710,7 @@ function renderFinance() {
   // resumen del período: resultado, cobros, gastos y cuánto de lo cobrado se fue en gastos
   const iv = finPeriod === "year" && now ? invToday(cur) : null;
   const res = ti - tg + (iv || 0), gp = ti ? Math.min(100, (tg / ti) * 100) : tg ? 100 : 0;
-  $("#fz-label").textContent = finPeriod === "month" ? "Resultado del mes" : "Resultado " + finYear + (now ? " · en curso" : "");
+  $("#fz-label").textContent = byMonth ? (now ? "Resultado del mes" : "Resultado " + monthName(sm)) : "Resultado " + finYear + (now ? " · en curso" : "");
   const big = $("#fin-tr");
   big.textContent = money(res, cur);
   big.className = "fz-big " + (res < 0 ? "down" : "");
@@ -1695,26 +1723,30 @@ function renderFinance() {
   $("#fz-bar .r").style.width = (ti || tg ? 100 - gp : 0) + "%";
   $("#fz-gp").textContent = num(gp) + " %";
   $("#fz-rp").textContent = num(100 - gp) + " %";
-  // indicadores del flujo: el saldo y el mes son de hoy; el año, el elegido
+  // indicadores del flujo: el saldo es de hoy; el mes y el año, los que se ven (viendo un año, el mes es el actual)
   const months = d.months || [];
   let bal = d.opening || 0;
   months.forEach((m) => { bal += m.income - m.expenses; });
-  const fy = finPeriod === "month" ? cy : finYear;
+  const fy = finYear, km = byMonth ? sm : cm;
   const sum = (f) => d.projects.reduce((a, p) => { const t = tot(f(p)); return a + (t ? t.inc - t.exp : 0); }, 0);
+  $("#fin-m").previousElementSibling.textContent = "Resultado " + (km === cm ? "mes" : MES[+km.slice(5) - 1]); // sin el año: no entra, y está al lado
   $("#fin-y").previousElementSibling.textContent = "Resultado " + fy;
   $("#fin-fy").textContent = fy;
-  [["#fin-bal", bal], ["#fin-m", sum((p) => p.month)], ["#fin-y", sum((p) => pyear(p, fy))]].forEach(([id, v]) => {
+  [["#fin-bal", bal], ["#fin-m", sum((p) => pmonth(p, km))], ["#fin-y", sum((p) => pyear(p, fy))]].forEach(([id, v]) => {
     const el = $(id);
     el.textContent = moneyShort(v, cur);
     el.className = v >= 0 ? "" : "down";
   });
-  $("#fin-upd").textContent = d.error ? "Sin actualizar · la fuente no respondió" : ago(d.ts).replace("hace ", "Actualizado hace ");
+  $("#fin-upd").textContent = d.refreshing ? "Actualizando…" : d.error ? "Sin actualizar · la fuente no respondió" : ago(d.ts).replace("hace ", "Actualizado hace ");
   drawFinance();
 }
 render.finance = (d) => { fin = d; renderFinance(); if (dt) paintDetail(); };
-$$("[data-fp]").forEach((b) => { b.onclick = () => fin && setFin(b.dataset.fp); });
-$$("[data-fy]").forEach((b) => { b.onclick = () => fin && moveYear(+b.dataset.fy); });
-// deslizar el estado de resultados a la izquierda o la derecha: un año más o uno menos (el toque no abre el proyecto)
+// tocar el mes cuando ya se ve un mes vuelve al actual
+$$("[data-fp]").forEach((b) => { b.onclick = () => { if (!fin) return; if (b.dataset.fp === "month" && finPeriod === "month") finMonth = null; setFin(b.dataset.fp); }; });
+$$("[data-fstep]").forEach((b) => { b.onclick = () => fin && moveFin(+b.dataset.fstep); });
+// tocar "Actualizado hace…" pide los datos ya, sin esperar los 10 minutos
+$("#fin-upd").onclick = () => { if (fin && fin.projects) { cmd("finance", "refresh"); $("#fin-upd").textContent = "Actualizando…"; } };
+// deslizar el estado de resultados a la izquierda o la derecha: un mes o un año más o menos (el toque no abre el proyecto)
 {
   const board = $("#tab-finanzas .board");
   let start = null, swiped = false;
@@ -1723,7 +1755,7 @@ $$("[data-fy]").forEach((b) => { b.onclick = () => fin && moveYear(+b.dataset.fy
     if (!start || !fin) return;
     const dx = e.clientX - start[0], dy = e.clientY - start[1];
     start = null;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) { swiped = true; moveYear(dx < 0 ? 1 : -1); }
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) { swiped = true; moveFin(dx < 0 ? 1 : -1); }
   });
   board.addEventListener("click", (e) => { if (swiped) { swiped = false; e.stopPropagation(); } }, true);
 }
@@ -1940,9 +1972,14 @@ if (qs.get("demo")) {
         { type: "income", name: "Ventas mayoristas", amount: 180000 }, { type: "fixed", name: "Hosting", amount: 150000 }, { type: "fixed", name: "Dominio", amount: 60000 },
         { type: "variable", name: "Comisiones de pago", amount: 55000 }, { type: "variable", name: "Publicidad", amount: 40000 }] },
       year: { income: 7900000, fixed: 2400000, variable: 980000 },
+        // con fijos, variables y conceptos por mes: al pasar de mes con ‹ › se ve el detalle completo
         months: [["2026-07", 610000, 330000], ["2026-08", 700000, 290000], ["2026-09", 560000, 410000], ["2026-10", 760000, 300000],
-          ["2026-11", 790000, 320000], ["2026-12", 820000, 305000]].map(([month, income, expenses]) => ({ month, income, expenses })) },
-      { name: "App de turnos", month: { income: 410000, fixed: 120000, variable: 30000 }, year: { income: 3600000, fixed: 1300000, variable: 290000 } },
+          ["2026-11", 790000, 320000], ["2026-12", 820000, 305000]].map(([month, income, expenses]) => ({ month, income, expenses, fixed: 210000, variable: expenses - 210000,
+            lines: [{ type: "income", name: "Ventas web", amount: income }, { type: "fixed", name: "Hosting", amount: 150000 }, { type: "fixed", name: "Dominio", amount: 60000 },
+              { type: "variable", name: "Publicidad", amount: expenses - 210000 }] })) },
+      // solo el flujo (sin fijos ni variables): los meses pasados muestran una sola fila de gastos
+      { name: "App de turnos", month: { income: 410000, fixed: 120000, variable: 30000 }, year: { income: 3600000, fixed: 1300000, variable: 290000 },
+        months: [["2026-10", 380000, 150000], ["2026-11", 395000, 150000], ["2026-12", 410000, 150000]].map(([month, income, expenses]) => ({ month, income, expenses })) },
       { name: "Consultoría", month: { income: 300000, fixed: 0, variable: 45000 }, year: { income: 2950000, fixed: 0, variable: 410000 } },
       { name: "Blog", month: null, year: { income: 60000, fixed: 48000, variable: 0 } }],
     months: [["2026-07", 980000, 760000], ["2026-08", 1150000, 820000], ["2026-09", 1080000, 990000], ["2026-10", 1320000, 870000],

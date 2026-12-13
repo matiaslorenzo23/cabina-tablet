@@ -9,7 +9,8 @@ En config.json, un comando (tu app, tu planilla exportada, tu sistema contable) 
                            "lines": [{"type": "fixed", "name": "Hosting", "amount": 30000}, ...]},  (opcional: conceptos)
                  "year":  {"income": 900000, "fixed": 200000, "variable": 60000},
                  "years": {"2025": {...como "year"...}, "2026": ...},                (opcional: para pasar de año con ‹ ›; el actual, hasta hoy)
-                 "months": [{"month": "2026-07", "income": 50000, "expenses": 20000}, ...]}],  (opcional: su flujo, para el detalle)
+                 "months": [{"month": "2026-07", "income": 50000, "expenses": 20000,   (opcional: su flujo, para el detalle y para pasar de mes con ‹ ›)
+                             "fixed": 15000, "variable": 5000, "lines": [...]}, ...]}],  (fixed, variable y lines, opcionales: el detalle de cada mes)
    "months": [{"month": "2026-07", "income": 120000, "expenses": 80000}, ...],      (flujo de fondos, de más viejo a más nuevo; con "years", toda la historia)
    "opening": 0}                                                                    (saldo antes del primer mes)
 """
